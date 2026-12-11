@@ -39,6 +39,11 @@ def _mask(segs: str) -> int:
 PATTERN_TABLE: list[tuple[int, str]] = [
     (_mask(p), d) for d, ps in DIGIT_PATTERNS.items() for p in ps
 ]
+# Format "M:SS": Die führende Minutenstelle darf ganz dunkel sein und gilt dann
+# als 0 (z. B. "2:59" auf einer vierstelligen Anzeige mit fester Ziffernlage).
+# Sie gilt nur als dunkel, wenn kein Segment leuchtet; sonst keine Lesung.
+BLANK_PATTERN: tuple[int, str] = (0, "0")
+TIME_FORMATS = ("MM:SS", "M:SS")
 
 NORM_W, NORM_H = 640, 200  # Normbild der entzerrten Uhr (Innenmaß)
 PAD = 16                   # Rand um das Viereck: LED-Leuchten am Rand bleibt erhalten
@@ -61,11 +66,18 @@ class Config:
     y_top: float = 0.0        # Ziffern-Oberkante im Viereck (Anteil, <0 = darüber)
     y_bot: float = 1.0        # Ziffern-Unterkante im Viereck (Anteil, >1 = darunter)
     color_mode: str = "red"   # "red" | "luma"
+    time_format: str = "MM:SS"  # "MM:SS" | "M:SS" (führende Minutenziffer darf dunkel sein)
     min_contrast: float = 20.0  # Mindestabstand an/aus (0..255)
     stable_ms: int = 150      # Übernahme bei +1 s (ca. 2 Frames bei 10 fps)
     correct_ms: int = 1200    # Übernahme bei Sprüngen (Korrektur, Reset)
     stop_ms: int = 1600       # so lange unverändert -> Uhr steht
-    coast_ms: int = 30000     # max. Vorhersage ohne Lesung (verdeckt)
+    coast_ms: int = 30000     # max. Vorhersage ohne Lesung (verdeckt), danach keine Zeit
+    direction: str = "up"     # Zählrichtung: "up" | "down" (Countdown) | "auto"
+    frame_timeout_ms: int = 2000  # ohne neues Bild so lange -> quality "unavailable"
+    # Latenz vom Tablet/der Tafel bis zum Empfang des Bildes (ms) und ob sie
+    # gemessen ("measured") oder angenommen ("assumed") ist. None = keine Angabe.
+    ingest_latency_ms: int | None = None
+    ingest_latency_basis: str | None = None
 
     @classmethod
     def from_dict(cls, d: dict) -> "Config":
@@ -83,6 +95,18 @@ class Config:
                 x0, y0, x1, y1 = rect
                 if not (0 <= x0 < x1 <= FULL_W and 0 <= y0 < y1 <= FULL_H):
                     raise ValueError("Messfeld liegt außerhalb des entzerrten Bildes")
+        latency = known.get("ingest_latency_ms")
+        if latency is not None and (type(latency) is not int or not 0 <= latency <= 10000):
+            raise ValueError("ingest_latency_ms muss eine ganze Zahl von 0 bis 10000 sein oder null")
+        if known.get("ingest_latency_basis") not in (None, "measured", "assumed"):
+            raise ValueError('ingest_latency_basis muss "measured", "assumed" oder null sein')
+        if known.get("time_format", "MM:SS") not in TIME_FORMATS:
+            raise ValueError('time_format muss "MM:SS" oder "M:SS" sein')
+        if known.get("direction", "up") not in ("up", "down", "auto"):
+            raise ValueError('direction muss "up", "down" oder "auto" sein')
+        timeout = known.get("frame_timeout_ms", cls.frame_timeout_ms)
+        if type(timeout) is not int or not 200 <= timeout <= 60000:
+            raise ValueError("frame_timeout_ms muss eine ganze Zahl von 200 bis 60000 sein")
         return cls(**known)
 
     def to_dict(self) -> dict:
@@ -280,13 +304,14 @@ class SegmentDecoder:
             return r
 
         digits, worst, expected, dists = [], 1.0, [], []
+        leading = PATTERN_TABLE + [BLANK_PATTERN] if self.cfg.time_format == "M:SS" else PATTERN_TABLE
         for d in range(4):
             bits = 0
             for s in range(7):
                 if on[d * 7 + s]:
                     bits |= 1 << s
             best_d, best_dist, second, best_m = None, 99, 99, 0
-            for m, ch in PATTERN_TABLE:
+            for m, ch in (leading if d == 0 else PATTERN_TABLE):
                 dist = bin(m ^ bits).count("1")
                 if dist < best_dist:
                     if ch != best_d:
@@ -294,7 +319,9 @@ class SegmentDecoder:
                     best_d, best_dist, best_m = ch, dist, m
                 elif dist < second and ch != best_d:
                     second = dist
-            if best_dist == 0 or (best_dist == 1 and second >= 3):
+            # Dunkle Stelle (Maske 0, nur bei "M:SS") nur ganz ohne Abweichung:
+            # ein Fehler dort wäre eine falsche Zehnerminute.
+            if best_dist == 0 or (best_dist == 1 and second >= 3 and best_m != 0):
                 digits.append(best_d)
             else:
                 digits.append(None)

@@ -79,12 +79,22 @@ class _Scorer:
                 values.append(int(r.text[:2]) * 60 + int(r.text[2:]))
             else:
                 values.append(None)
-        # Zeitliche Plausibilität: Bilder im Sekundenabstand -> Uhr steht oder
-        # läuft weiter (Differenz 0..2 s); große Sprünge sprechen gegen die Lage
-        for a, b in zip(values, values[1:]):
-            if a is not None and b is not None:
-                total += 0.8 if 0 <= b - a <= 2 else -1.5
+        total += sequence_score(values, cfg.direction)
         return total / len(self.scores)
+
+
+def sequence_score(values: list[int | None], direction: str = "up") -> float:
+    """Zeitliche Plausibilität von Lesungen im Sekundenabstand.
+
+    Die Uhr steht oder läuft in Zählrichtung weiter (Differenz 0..2 s, bei
+    "auto" in beide Richtungen); große Sprünge sprechen gegen die Lage.
+    """
+    lo, hi = {"up": (0, 2), "down": (-2, 0)}.get(direction, (-2, 2))
+    total = 0.0
+    for a, b in zip(values, values[1:]):
+        if a is not None and b is not None:
+            total += 0.8 if lo <= b - a <= hi else -1.5
+    return total
 
 
 def _even(cfg: Config, dw: float, cw: float, off: float, span: float) -> Config:

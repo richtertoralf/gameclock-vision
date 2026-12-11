@@ -11,7 +11,7 @@ Erkennt Spielzeiten aus abgefilmten Sportuhren und stellt sie anderen Anwendunge
 
 Das Projekt entstand beim Einsatz an einer alten LED-Spieluhr während eines Blindenfußballturniers. Ein Netz vor der Anzeige, teilweise verdeckte Lämpchen und die Segmentdarstellung erschwerten die Erkennung mit Standard-OCR. Deshalb verwendet die Anwendung eine eigene Auswertung der einzelnen Siebensegmente und eine zeitliche Stabilisierung der Lesungen.
 
-Ziel sind Anwendungen bei Sportarten wie Fußball, Basketball und Boxen. **Die aktuelle Implementierung unterstützt vierstellige Siebensegmentanzeigen im Format `MM:SS` und einen aufwärtszählenden Uhr-Tracker.** Countdown, zusätzliche Anzeigeformate und sportartspezifische Spielregeln sind noch nicht implementiert. Die getestete Anzeige stammt aus dem Blindenfußball; eine allgemeine Eignung für alle Sportuhren ist damit nicht belegt. Geplante Schritte stehen in der [Roadmap](docs/ROADMAP.md).
+Ziel sind Anwendungen bei Sportarten wie Fußball, Basketball und Boxen. **Die aktuelle Implementierung unterstützt vierstellige Siebensegmentanzeigen im Format `MM:SS` oder `M:SS` (führende Ziffer dunkel) und einen Uhr-Tracker für aufwärts zählende Uhren und Countdowns.** Zusätzliche Anzeigeformate und sportartspezifische Spielregeln sind noch nicht implementiert. Der Countdown ist bisher nur in Szenariotests ohne Video geprüft. Die getestete Anzeige stammt aus dem Blindenfußball; eine allgemeine Eignung für alle Sportuhren ist damit nicht belegt. Geplante Schritte stehen in der [Roadmap](docs/ROADMAP.md).
 
 Der Python-Paketname und Startbefehl bleiben für diese Version `tafeluhr`.
 
@@ -90,10 +90,13 @@ Die Nachführung sucht im entzerrten Bild höchstens ±24 Pixel horizontal und �
 
 ## API
 
+Für Grafiksysteme und andere Anwendungen ist `GET /api/v1/clock` vorgesehen: Zeit in Millisekunden mit Qualität, Alter, Zeitstempel und Zustand der Videoquelle. Vertrag, Qualitätsregeln und ein Prüfweg ohne Kamera stehen in [docs/API.md](docs/API.md).
+
 | Schnittstelle | Ausgabe |
 |---|---|
+| `GET /api/v1/clock` | Uhrzustand nach Vertrag `gameclock-vision.clock/1` |
 | `GET /api/state` | Gefilterte Uhrzeit, Laufstatus, Qualitätshinweise und Betriebsmetriken als JSON |
-| `GET /api/time.txt` | Nur `MM:SS`, vor der ersten Übernahme `--:--` |
+| `GET /api/time.txt` | Nur die Zeit im eingestellten Format (`MM:SS` oder `M:SS`); `--:--`, solange kein gültiger Wert vorliegt (vor der ersten Übernahme, veraltet oder ohne neue Bilder) |
 | `WS /ws` | JSON bei Änderungen von Uhrzeit, Laufstatus oder Herkunft; ansonsten ungefähr alle 0,5 Sekunden |
 | `GET /api/config` | Kalibrierung, effektive Messfelder, Nachführungsversatz und Bildgrößen |
 | `POST /api/config` | Konfigurationsänderungen; `{"reset_clock": true}` setzt den Tracker zurück |
@@ -117,7 +120,10 @@ Beispiel eines Zustands:
   "fps": 10.0,
   "proc_ms": 12.1,
   "source_connected": true,
-  "source_error": ""
+  "source_error": "",
+  "direction": "up",
+  "quality": "reported",
+  "last_frame_age_ms": 95
 }
 ```
 
@@ -125,30 +131,31 @@ Beispiel eines Zustands:
 |---|---|
 | `board` | Frische bestätigte Beobachtung, die zum übernommenen Wert passt |
 | `predicted` | Keine aktuelle Bestätigung des Ausgabewerts; je nach Trackerzustand Vorhersage oder Beibehalten des Werts |
-| `stale` | Alter der bestätigten Beobachtung übersteigt `coast_ms` |
+| `stale` | Alter der bestätigten Beobachtung übersteigt `coast_ms`; `time` und `seconds` sind dann `null` |
 | `none` | Noch kein Wert übernommen |
 
-`raw` ist die letzte Einzellesung, `time` der Trackerwert. `confidence` beschreibt die letzte nichtleere Rohlesung und ist keine kalibrierte Wahrscheinlichkeit für die Richtigkeit von `time`. Integrationen sollten neben `time` auch `source` und `last_board_age_ms` berücksichtigen. Die Textschnittstelle enthält diese Qualitätshinweise nicht.
+`raw` ist die letzte Einzellesung, `time` der Trackerwert. `confidence` beschreibt die letzte nichtleere Rohlesung und ist keine kalibrierte Wahrscheinlichkeit für die Richtigkeit von `time`. `quality` und `last_frame_age_ms` entsprechen den Feldern von `/api/v1/clock`. Neue Integrationen sollten `/api/v1/clock` verwenden.
 
 ## Trackerverhalten und aktuelle Grenzen
 
-Standardwerte: 150 ms kurze Bestätigung, 1200 ms Bestätigung eines konstanten abweichenden Werts, 1600 ms Stillstandserkennung und 30 Sekunden bis zur Kennzeichnung als veraltet. Die Werte sind im Browser einstellbar.
+Standardwerte: 150 ms kurze Bestätigung, 1200 ms Bestätigung eines konstanten abweichenden Werts, 1600 ms Stillstandserkennung und 30 Sekunden bis zur Kennzeichnung als veraltet (`coast_ms`; für Boxen empfohlen: 3 Sekunden). Kommen 2 Sekunden lang keine neuen Bilder (`frame_timeout_ms`), gilt die Uhr als nicht verfügbar. Die Trackerwerte sind im Browser einstellbar.
 
-Der Tracker kann anhand passender aufwärtslaufender Folgen auch nach Korrekturen wieder einsteigen. Er berücksichtigt dabei bis zu zwei fehlende Sekunden zwischen bestätigten Werten. Stillstand, Reset und Korrekturen benötigen ausreichend lesbare Bilder.
+Die Zählrichtung (`direction`) ist `up` (Vorgabe), `down` für Countdowns oder `auto`. Bei `auto` legt die erste bestätigte laufende Folge die Richtung fest; eine bestätigte Folge in die andere Richtung wechselt sie, etwa wenn nach Ablauf eines Countdowns aufwärts weitergezählt wird. Ein Countdown wird nie unter 00:00 vorhergesagt und gilt dort als stehend. Bei falsch eingestellter Richtung läuft die Ausgabe nicht mit und wird nach `coast_ms` veraltet.
+
+Der Tracker kann anhand passender laufender Folgen auch nach Korrekturen wieder einsteigen. Er berücksichtigt dabei bis zu zwei fehlende Sekunden zwischen bestätigten Werten. Stillstand, Reset und Korrekturen benötigen ausreichend lesbare Bilder.
 
 Bekannte Grenzen des übernommenen Stands:
 
-- Countdown wird nicht als gleichwertiger laufender Uhrmodus unterstützt.
-- Nach Ablauf von `coast_ms` wird die Ausgabe als `stale` markiert, eine laufende Vorhersage aber weiterhin fortgeschrieben.
 - Der Tracker verwendet `confidence` nicht für seine Übernahmeentscheidungen.
 - Vollständig verdeckte Segmente und unpassende Kalibrierung können Lesungen verhindern oder falsche Ziffern erzeugen.
 - Der Code kennt keine sportartspezifischen Regeln für Halbzeiten, Runden, Auszeiten oder Periodenwechsel.
-- Die Zeitstempel des Livebetriebs beziehen sich auf den Empfang der Bilder; Stream- und Overlayverzögerungen müssen bei der Integration berücksichtigt werden.
+- Das Format `M:SS` setzt feste Ziffernpositionen voraus: Die Anzeige lässt die führende Stelle dunkel und verschiebt die übrigen Ziffern nicht. Zentrierte Darstellungen, bei denen `9:59` anders steht als `10:00`, werden noch nicht unterstützt.
+- Die Zeitstempel des Livebetriebs beziehen sich auf den Empfang der Bilder. Die Latenz bis dahin lässt sich als `ingest_latency_ms` eintragen; Overlayverzögerungen müssen bei der Integration berücksichtigt werden.
 
 ## Tests und Offline-Auswertung
 
 ```bash
-.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments
+.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments tools.test_clock_api tools.test_countdown tools.test_time_format tools.test_gen_testvideo
 .venv/bin/python -B tools/test_tracker.py
 node tools/test_segment_ui.cjs
 ```
@@ -164,12 +171,18 @@ Eine vorhandene Aufnahme mit passender Kalibrierung auswerten:
   --csv /tmp/auswertung.csv
 ```
 
-Ohne Referenz-CSV liefert die Offline-Auswertung eine Zeitreihe, keine Genauigkeitsmessung. Synthetisches Testmaterial lässt sich erzeugen und mit seiner Referenz auswerten:
+Ohne Referenz-CSV liefert die Offline-Auswertung eine Zeitreihe, keine Genauigkeitsmessung. Synthetisches Testmaterial lässt sich erzeugen und mit seiner Referenz auswerten. Der Generator schreibt neben dem Video die Referenz (`*_gt.csv`) und die passende Kalibrierung (`*_config.json`); die Offline-Auswertung findet beide selbst:
 
 ```bash
+# LED-Tafel hinter einem Netz, aufwärts zählend (Blindenfußball)
 .venv/bin/python tools/gen_testvideo.py --out /tmp/test.mp4 --seconds 180
-.venv/bin/python tools/eval_offline.py --video /tmp/test.mp4 --synthetic 420
+.venv/bin/python tools/eval_offline.py --video /tmp/test.mp4
+# Tablet mit Countdown im Format M:SS (Boxen: Runde 3:00, Pause 1:00)
+.venv/bin/python tools/gen_testvideo.py --out /tmp/boxen.mp4 --scenario boxing --display tablet
+.venv/bin/python tools/eval_offline.py --video /tmp/boxen.mp4
 ```
+
+`--scenario` wählt den Ablauf (`football` aufwärts, `boxing` Countdown mit Stopp, 00:00, Pause und Reset), `--display` die Anzeige (`led` oder `tablet`). `--round` und `--rest` verkürzen Runden- und Pausenzeit für schnelle Läufe. Die synthetische LED-Tafel wird mit dem aktuellen Rotmodus deutlich schlechter gelesen als die echten Aufnahmen; das betrifft den Decoder, nicht den Generator.
 
 Für eine laufende Instanz steht zusätzlich eine unabhängige Auswertung ihrer Kamerabilder zur Verfügung:
 
@@ -198,7 +211,7 @@ tafeluhr/source.py        FFmpeg-Quelle und Recorder
 tafeluhr/app.py           Webserver, API und Startparameter
 tafeluhr/static/          Kalibrieroberfläche
 tools/                    Tests, Testvideoerzeugung und Auswertungen
-docs/                     Audit und archivierte Turnierbefunde
+docs/                     API-Vertrag, Audit und archivierte Turnierbefunde
 ```
 
 ## Lizenz

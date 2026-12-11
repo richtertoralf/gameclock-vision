@@ -33,9 +33,10 @@ def parse_crop(crop: str | None):
 
 
 class FFmpegSource:
-    """Liefert BGR-Frames mit Zeitstempel an einen Callback.
+    """Liefert BGR-Frames an einen Callback: on_frame(frame, t, wall).
 
-    realtime=True (Live): Zeit = Wanduhr beim Empfang.
+    t = monotone Uhr beim Empfang (für Intervalle), wall = Systemuhr beim
+    Empfang (Epoch-Sekunden, für Zeitstempel nach außen).
     Bei Dateien wird mit -re in Echtzeit abgespielt (loop optional).
     """
 
@@ -96,8 +97,9 @@ class FFmpegSource:
                     self.connected = True
                     backoff = 1.0
                     self.frames += 1
+                    t, wall = time.monotonic(), time.time()
                     frame = np.frombuffer(buf, np.uint8).reshape(h, w, 3)
-                    on_frame(frame, time.time())
+                    on_frame(frame, t, wall)
                 self.connected = False
                 self.proc.kill()
                 self.proc.wait()

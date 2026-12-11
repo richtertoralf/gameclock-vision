@@ -98,6 +98,10 @@
       <label>Bestätigung Sprung/Reset (ms) <output id="o_correct_ms"></output><input type="range" id="correct_ms" min="300" max="4000" step="50"></label>
       <label>„Uhr steht“ nach (ms) <output id="o_stop_ms"></output><input type="range" id="stop_ms" min="1100" max="4000" step="50"></label>
       <label>Max. Vorhersage ohne Lesung (s) <output id="o_coast_s"></output><input type="range" id="coast_s" min="2" max="120" step="1"></label>
+      <label>Anzeigeformat <output></output>
+        <select id="time_format" style="grid-column:1/-1"><option value="MM:SS">MM:SS (vier Ziffern)</option><option value="M:SS">M:SS (führende Ziffer darf dunkel sein)</option></select></label>
+      <label>Zählrichtung <output></output>
+        <select id="direction" style="grid-column:1/-1"><option value="up">Aufwärts</option><option value="down">Abwärts (Countdown)</option><option value="auto">Automatisch erkennen</option></select></label>
     </div>
     <div class="toolbar" style="margin-top:10px"><button id="bReset">Uhr-Tracker zurücksetzen</button></div>
   </section>
@@ -105,8 +109,9 @@
   <section>
     <h2>Schnittstellen</h2>
     <ul class="api">
-      <li><code>GET /api/state</code> – JSON: time, seconds, running, source (board | predicted | stale), raw, confidence</li>
-      <li><code>GET /api/time.txt</code> – nur „MM:SS“ (z. B. für vMix/OBS-Textquelle)</li>
+      <li><code>GET /api/v1/clock</code> – JSON für Grafiksysteme: value_ms, running, quality (reported | predicted | stale | unavailable), Zeitstempel</li>
+      <li><code>GET /api/state</code> – JSON: time, seconds, running, source (board | predicted | stale), quality, raw, confidence</li>
+      <li><code>GET /api/time.txt</code> – nur „MM:SS“, ohne gültigen Wert „--:--“ (z. B. für vMix/OBS-Textquelle)</li>
       <li><code>WS /ws</code> – JSON-Push bei jeder Änderung, sonst alle 0,5 s</li>
     </ul>
   </section>
@@ -132,6 +137,8 @@ function syncControls() {
   set('coast_s', Math.round(cfg.coast_ms/1000));
   dx.forEach((v,i)=>set('dx'+i, v, v=>(+v).toFixed(3)));
   $('color_mode').value = cfg.color_mode;
+  $('direction').value = cfg.direction || 'up';
+  $('time_format').value = cfg.time_format || 'MM:SS';
   $('autoFollow').checked = cfg.auto_follow !== false;
 }
 let postTimer = null, pending = {}, saveQueue = Promise.resolve(), saveRevision = 0;
@@ -175,6 +182,8 @@ $('coast_s').addEventListener('input', e => { $('o_coast_s').textContent = e.tar
   post({digit_x: dx});
 }));
 $('color_mode').addEventListener('change', e => post({color_mode: e.target.value}, true));
+$('direction').addEventListener('change', e => post({direction: e.target.value}, true));
+$('time_format').addEventListener('change', e => post({time_format: e.target.value}, true));
 $('bEven').onclick = async () => { post({digit_x: null}, true); setTimeout(loadConfig, 300); };
 $('bReset').onclick = () => post({reset_clock: true}, true);
 $('bFit').onclick = async () => {
@@ -435,12 +444,14 @@ function connectWS() {
   const ws = new WebSocket((location.protocol==='https:'?'wss://':'ws://') + location.host + '/ws');
   ws.onmessage = e => {
     const d = JSON.parse(e.data);
-    $('clock').textContent = d.time || '--:--';
+    const valid = d.quality === 'reported' || d.quality === 'predicted';
+    $('clock').textContent = (valid && d.time) || '--:--';
     const run = $('run'); run.textContent = d.running ? 'läuft' : 'steht'; run.className = 'badge ' + (d.running ? 'ok' : '');
     const src = $('src'); src.textContent = {board:'Tafel gelesen', predicted:'Vorhersage', stale:'veraltet', none:'keine Lesung'}[d.source] || d.source;
     src.className = 'badge ' + ({board:'ok', predicted:'warn', stale:'bad', none:'bad'}[d.source] || '');
-    const c = $('conn'); c.textContent = d.source_connected ? 'Stream verbunden' : 'Stream getrennt';
-    c.className = 'badge ' + (d.source_connected ? 'ok' : 'bad');
+    const stalled = d.source_connected && d.quality === 'unavailable' && d.last_frame_age_ms !== null && d.last_frame_age_ms >= 1000;
+    const c = $('conn'); c.textContent = !d.source_connected ? 'Stream getrennt' : stalled ? `keine Bilder seit ${Math.round(d.last_frame_age_ms / 1000)} s` : 'Stream verbunden';
+    c.className = 'badge ' + (d.source_connected && !stalled ? 'ok' : 'bad');
     $('meta').textContent = `roh ${d.raw || '–'} · conf ${d.confidence} · ${d.fps} fps · ${d.proc_ms} ms/Frame` + (d.source_error && !d.source_connected ? ' · ' + d.source_error : '');
   };
   ws.onclose = () => setTimeout(connectWS, 1000);

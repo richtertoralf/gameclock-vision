@@ -37,8 +37,8 @@ Schema `gameclock-vision.clock/1`. Abnehmer fragen den Endpunkt alle 250–500 m
 | `seq` | Steigt mit jedem neuen Zustand. Gleiche `seq` bedeutet gleicher Zustand. Abnehmer verwerfen Antworten mit kleinerer `seq` derselben `instance_id` |
 | `value_ms` | Angezeigte Zeit als ganze Zahl in Millisekunden, Auflösung 1 s. `null` bei `stale` und `unavailable`. `0` ist ein gültiger Wert |
 | `display` | Zeit als Text im Format der Anzeige, heute immer `MM:SS`. Nur zur Diagnose; `null` ohne gültigen Wert |
-| `direction` | `up`, `down` oder `unknown`. Bis zur Countdown-Erweiterung immer `up` |
-| `running` | `true` oder `false`; `null` bei `stale` und `unavailable` |
+| `direction` | `up` oder `down` wie eingestellt; bei `direction: auto` die erkannte Richtung, vorher `unknown` |
+| `running` | `true` oder `false`; `null` bei `stale` und `unavailable`. Ein Countdown steht bei `0` immer (`false`) |
 | `quality` | Siehe unten |
 | `age_ms` | Alter der letzten bestätigten Lesung der Anzeige zum Abfragezeitpunkt; `null`, solange keine vorliegt |
 | `resolution_ms` | Auflösung von `value_ms`, immer `1000` |
@@ -79,6 +79,7 @@ Die Werte stehen in der Konfigurationsdatei (`--config`, Vorgabe `tafeluhr.json`
 
 | Schlüssel | Vorgabe | Bedeutung |
 |---|---|---|
+| `direction` | `up` | Zählrichtung: `up`, `down` (Countdown) oder `auto`. Ein Wechsel setzt den Tracker zurück |
 | `coast_ms` | 30000 | Höchstdauer der Fortschreibung ohne bestätigte Lesung; danach `stale`. Empfehlung für Boxen: 3000 |
 | `frame_timeout_ms` | 2000 | Ohne neues Bild so lange: `unavailable`. Erlaubt 200–60000 |
 | `ingest_latency_ms` | `null` | Latenz von der Anzeige bis zum Empfang in ms, 0–10000 |
@@ -87,14 +88,14 @@ Die Werte stehen in der Konfigurationsdatei (`--config`, Vorgabe `tafeluhr.json`
 ```sh
 curl -s -X POST http://HOST:8090/api/config \
   -H 'Content-Type: application/json' \
-  -d '{"coast_ms": 3000, "ingest_latency_ms": 800, "ingest_latency_basis": "measured"}'
+  -d '{"direction": "down", "coast_ms": 3000, "ingest_latency_ms": 800, "ingest_latency_basis": "measured"}'
 ```
 
 ## Bestehende Ausgaben
 
 | Schnittstelle | Verhalten |
 |---|---|
-| `GET /api/state` | Unverändert, zusätzlich `quality` (wie oben) und `last_frame_age_ms`. Bei `source: stale` sind `time` und `seconds` jetzt `null` |
+| `GET /api/state` | Unverändert, zusätzlich `quality` (wie oben), `last_frame_age_ms` und `direction`. Bei `source: stale` sind `time` und `seconds` jetzt `null` |
 | `GET /api/time.txt` | `MM:SS` bei `reported` und `predicted`, sonst `--:--` |
 | `WS /ws` | Inhalt wie `/api/state`, bei Änderung sofort, sonst etwa alle 0,5 s |
 

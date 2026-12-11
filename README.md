@@ -11,7 +11,7 @@ Erkennt Spielzeiten aus abgefilmten Sportuhren und stellt sie anderen Anwendunge
 
 Das Projekt entstand beim Einsatz an einer alten LED-Spieluhr während eines Blindenfußballturniers. Ein Netz vor der Anzeige, teilweise verdeckte Lämpchen und die Segmentdarstellung erschwerten die Erkennung mit Standard-OCR. Deshalb verwendet die Anwendung eine eigene Auswertung der einzelnen Siebensegmente und eine zeitliche Stabilisierung der Lesungen.
 
-Ziel sind Anwendungen bei Sportarten wie Fußball, Basketball und Boxen. **Die aktuelle Implementierung unterstützt vierstellige Siebensegmentanzeigen im Format `MM:SS` und einen aufwärtszählenden Uhr-Tracker.** Countdown, zusätzliche Anzeigeformate und sportartspezifische Spielregeln sind noch nicht implementiert. Die getestete Anzeige stammt aus dem Blindenfußball; eine allgemeine Eignung für alle Sportuhren ist damit nicht belegt.
+Ziel sind Anwendungen bei Sportarten wie Fußball, Basketball und Boxen. **Die aktuelle Implementierung unterstützt vierstellige Siebensegmentanzeigen im Format `MM:SS` und einen Uhr-Tracker für aufwärts zählende Uhren und Countdowns.** Zusätzliche Anzeigeformate und sportartspezifische Spielregeln sind noch nicht implementiert. Der Countdown ist bisher nur in Szenariotests ohne Video geprüft. Die getestete Anzeige stammt aus dem Blindenfußball; eine allgemeine Eignung für alle Sportuhren ist damit nicht belegt.
 
 Der Python-Paketname und Startbefehl bleiben für diese Version `tafeluhr`.
 
@@ -121,6 +121,7 @@ Beispiel eines Zustands:
   "proc_ms": 12.1,
   "source_connected": true,
   "source_error": "",
+  "direction": "up",
   "quality": "reported",
   "last_frame_age_ms": 95
 }
@@ -139,11 +140,12 @@ Beispiel eines Zustands:
 
 Standardwerte: 150 ms kurze Bestätigung, 1200 ms Bestätigung eines konstanten abweichenden Werts, 1600 ms Stillstandserkennung und 30 Sekunden bis zur Kennzeichnung als veraltet (`coast_ms`; für Boxen empfohlen: 3 Sekunden). Kommen 2 Sekunden lang keine neuen Bilder (`frame_timeout_ms`), gilt die Uhr als nicht verfügbar. Die Trackerwerte sind im Browser einstellbar.
 
-Der Tracker kann anhand passender aufwärtslaufender Folgen auch nach Korrekturen wieder einsteigen. Er berücksichtigt dabei bis zu zwei fehlende Sekunden zwischen bestätigten Werten. Stillstand, Reset und Korrekturen benötigen ausreichend lesbare Bilder.
+Die Zählrichtung (`direction`) ist `up` (Vorgabe), `down` für Countdowns oder `auto`. Bei `auto` legt die erste bestätigte laufende Folge die Richtung fest; eine bestätigte Folge in die andere Richtung wechselt sie, etwa wenn nach Ablauf eines Countdowns aufwärts weitergezählt wird. Ein Countdown wird nie unter 00:00 vorhergesagt und gilt dort als stehend. Bei falsch eingestellter Richtung läuft die Ausgabe nicht mit und wird nach `coast_ms` veraltet.
+
+Der Tracker kann anhand passender laufender Folgen auch nach Korrekturen wieder einsteigen. Er berücksichtigt dabei bis zu zwei fehlende Sekunden zwischen bestätigten Werten. Stillstand, Reset und Korrekturen benötigen ausreichend lesbare Bilder.
 
 Bekannte Grenzen des übernommenen Stands:
 
-- Countdown wird nicht als gleichwertiger laufender Uhrmodus unterstützt.
 - Der Tracker verwendet `confidence` nicht für seine Übernahmeentscheidungen.
 - Vollständig verdeckte Segmente und unpassende Kalibrierung können Lesungen verhindern oder falsche Ziffern erzeugen.
 - Der Code kennt keine sportartspezifischen Regeln für Halbzeiten, Runden, Auszeiten oder Periodenwechsel.
@@ -152,7 +154,7 @@ Bekannte Grenzen des übernommenen Stands:
 ## Tests und Offline-Auswertung
 
 ```bash
-.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments tools.test_clock_api
+.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments tools.test_clock_api tools.test_countdown
 .venv/bin/python -B tools/test_tracker.py
 node tools/test_segment_ui.cjs
 ```

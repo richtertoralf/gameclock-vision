@@ -87,7 +87,8 @@ class Engine:
 
     def _apply_timing(self):
         c = self.cfg
-        self.tracker.configure(c.stable_ms, c.correct_ms, c.stop_ms, c.coast_ms)
+        # Ein Wechsel der Zählrichtung setzt den Tracker zurück.
+        self.tracker.configure(c.stable_ms, c.correct_ms, c.stop_ms, c.coast_ms, c.direction)
 
     def update_config(self, patch: dict):
         with self.lock:
@@ -184,6 +185,7 @@ class Engine:
             cfg = self.cfg
             frame_t, frame_wall = self.frame_t, self.frame_wall
             st = None if frame_t is None else self.tracker.state(frame_t)
+            direction = self.tracker.direction
             last_value = self.last_value_ms
         connected = bool(self.source and self.source.connected)
         frame_age = None if frame_t is None else max(0.0, now - frame_t)
@@ -218,7 +220,7 @@ class Engine:
             "seq": seq,
             "value_ms": value_ms,
             "display": st.time if valid else None,
-            "direction": "up",   # der Tracker zählt bisher nur aufwärts
+            "direction": direction,
             "running": running,
             "quality": quality,
             "age_ms": None if board_age is None else int(board_age * 1000),

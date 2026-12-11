@@ -3,9 +3,9 @@
 Zwei Stufen:
   1. "kurz-stabil": Ein Wert gilt als gesehen, wenn er stable_ms lang
      (ca. 2 Frames) durchgehend gelesen wurde. Filtert Einzelfehler.
-  2. Übernahme als Tafelwert:
-     * Wert = bisheriger + 1 s               -> sofort, Uhr läuft.
-     * Wert = Vorgänger + 1 in einer sauberen Sekundenfolge (zwei kurz-stabile
+  2. Übernahme als Tafelwert (s = Zählrichtung, +1 aufwärts, -1 Countdown):
+     * Wert = bisheriger + s                 -> sofort, Uhr läuft.
+     * Wert = Vorgänger + s in einer sauberen Sekundenfolge (zwei kurz-stabile
        Werte im Sekundenabstand)              -> Übernahme auch bei Sprung.
        So wird eine bereits laufende Uhr beim Start und nach Korrekturen
        binnen ~1-2 s erkannt.
@@ -15,10 +15,17 @@ Zwei Stufen:
   Keine gültige Lesung -> Weiterzählen ab letztem Sekundenwechsel bis coast_ms.
   Danach gibt es keine Zeit mehr (source=stale, time=None), bis die Tafel
   wieder gelesen wird.
+
+Zählrichtung: "up" (Vorgabe), "down" (Countdown) oder "auto". Ein Countdown
+wird nie unter 00:00 vorhergesagt und steht bei 00:00. Bei "auto" legt die
+erste bestätigte laufende Folge die Richtung fest; eine bestätigte Folge in
+die andere Richtung (etwa Golden Score nach Ablauf) wechselt sie.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+DIRECTIONS = ("up", "down", "auto")
 
 
 def to_seconds(text: str) -> int:
@@ -40,20 +47,36 @@ class ClockState:
     confidence: float = 0.0
     last_board_age_ms: int | None = None
     ts: float = 0.0
+    direction: str = "unknown"  # up | down | unknown
 
 
 class ClockTracker:
-    def __init__(self, stable_ms=150, correct_ms=1200, stop_ms=1600, coast_ms=30000):
-        self.configure(stable_ms, correct_ms, stop_ms, coast_ms)
+    def __init__(self, stable_ms=150, correct_ms=1200, stop_ms=1600, coast_ms=30000,
+                 direction="up"):
+        self.mode = direction
+        self.configure(stable_ms, correct_ms, stop_ms, coast_ms, direction)
         self.reset()
 
-    def configure(self, stable_ms, correct_ms, stop_ms, coast_ms):
+    def configure(self, stable_ms, correct_ms, stop_ms, coast_ms, direction=None):
         self.stable = stable_ms / 1000
         self.correct = correct_ms / 1000
         self.stop = stop_ms / 1000
         self.coast = coast_ms / 1000
+        if direction is not None:
+            if direction not in DIRECTIONS:
+                raise ValueError(f"direction muss eine von {DIRECTIONS} sein")
+            if direction != self.mode:
+                # Bisherige Folgen passen nicht zur neuen Richtung.
+                self.mode = direction
+                self.reset()
+
+    @property
+    def direction(self) -> str:
+        return {1: "up", -1: "down"}.get(self.sign, "unknown")
 
     def reset(self):
+        # +1 aufwärts, -1 Countdown, None = bei "auto" noch nicht erkannt
+        self.sign: int | None = {"up": 1, "down": -1}.get(self.mode)
         self.observed: int | None = None     # übernommener Tafelwert
         self.observed_since: float = 0.0     # seit wann die Tafel ihn zeigt
         self.last_valid_t: float | None = None
@@ -112,30 +135,41 @@ class ClockTracker:
 
     def _accept(self, v: int, since: float, running: bool):
         self.observed, self.observed_since = v, since
-        self.running = running
+        # Ein Countdown steht bei 00:00.
+        self.running = running and not (self.sign == -1 and v == 0)
         self.anchor_v, self.anchor_t = v, since
 
     def _consider(self, t: float, v: int, dur: float):
         if dur < self.stable or v == self.observed or not self.short or self.short[-1][0] != v:
             return
         since = self.short[-1][1]
-        if self.observed is not None and v == self.observed + 1:
-            self._accept(v, since, True)
-            return
-        # Bestätigte laufende Folge, auch bei 1–2 verdeckten Sekunden.
-        # Gilt unabhängig vom bisherigen Wert: korrigiert auch rückwärts,
-        # ohne dass eine laufende Uhr correct_ms auf demselben Wert stehen muss.
-        if len(self.short) >= 2:
-            pv, pt = self.short[-2]
-            step = v - pv
-            if 1 <= step <= 3 and step - 0.4 <= since - pt <= step + 0.6:
+        if self.observed is not None:
+            if self.sign is not None and v == self.observed + self.sign:
                 self._accept(v, since, True)
                 return
+            if self.sign is None and abs(v - self.observed) == 1:
+                # "auto", Richtung noch offen: der erste Sekundenschritt legt sie fest.
+                self.sign = v - self.observed
+                self._accept(v, since, True)
+                return
+        # Bestätigte laufende Folge, auch bei 1–2 verdeckten Sekunden.
+        # Gilt unabhängig vom bisherigen Wert: korrigiert auch entgegen der
+        # Zählrichtung, ohne dass eine laufende Uhr correct_ms auf demselben
+        # Wert stehen muss. Bei "auto" in beide Richtungen.
+        if len(self.short) >= 2:
+            pv, pt = self.short[-2]
+            for sign in ((1, -1) if self.mode == "auto" else (self.sign,)):
+                step = (v - pv) * sign
+                if 1 <= step <= 3 and step - 0.4 <= since - pt <= step + 0.6:
+                    self.sign = sign
+                    self._accept(v, since, True)
+                    return
         if dur >= self.correct:
             self._accept(v, since, False)
 
     def state(self, t: float) -> ClockState:
-        st = ClockState(ts=t, raw=self.last_raw, confidence=round(self.last_conf, 3))
+        st = ClockState(ts=t, raw=self.last_raw, confidence=round(self.last_conf, 3),
+                        direction=self.direction)
         if self.observed is None:
             return st
         age = None if self.last_valid_t is None else t - self.last_valid_t
@@ -147,7 +181,11 @@ class ClockTracker:
                   and t - self.last_read_t <= 1.5 * self.dt)
         current = self.run_v if latest and self.run_last == self.last_read_t else None
         # +0.02 s: Rundungstoleranz; der echte Wechsel lag ohnehin bis zu 1 Frame früher
-        pred = self.anchor_v + int(t - self.anchor_t + 0.02) if self.anchor_v is not None else None
+        pred = None
+        if self.anchor_v is not None and self.sign is not None:
+            pred = self.anchor_v + self.sign * int(t - self.anchor_t + 0.02)
+            if self.sign < 0:
+                pred = max(0, pred)   # Countdown nie unter 00:00
         pend_matches = (pred is not None and latest and pred in self.recent
                         and self.recent[pred][-1] == self.last_read_t)
         if self.running and pred is not None and (
@@ -167,6 +205,8 @@ class ClockTracker:
             st.source = "stale"
             return st
         st.seconds, st.time, st.running = sec, fmt(sec), self.running
+        if self.sign == -1 and sec == 0:
+            st.running = False        # Countdown steht bei 00:00
         if not fresh:
             st.source = "predicted"
         elif current == self.observed:

@@ -66,6 +66,7 @@ class Config:
     correct_ms: int = 1200    # Übernahme bei Sprüngen (Korrektur, Reset)
     stop_ms: int = 1600       # so lange unverändert -> Uhr steht
     coast_ms: int = 30000     # max. Vorhersage ohne Lesung (verdeckt), danach keine Zeit
+    direction: str = "up"     # Zählrichtung: "up" | "down" (Countdown) | "auto"
     frame_timeout_ms: int = 2000  # ohne neues Bild so lange -> quality "unavailable"
     # Latenz vom Tablet/der Tafel bis zum Empfang des Bildes (ms) und ob sie
     # gemessen ("measured") oder angenommen ("assumed") ist. None = keine Angabe.
@@ -93,6 +94,8 @@ class Config:
             raise ValueError("ingest_latency_ms muss eine ganze Zahl von 0 bis 10000 sein oder null")
         if known.get("ingest_latency_basis") not in (None, "measured", "assumed"):
             raise ValueError('ingest_latency_basis muss "measured", "assumed" oder null sein')
+        if known.get("direction", "up") not in ("up", "down", "auto"):
+            raise ValueError('direction muss "up", "down" oder "auto" sein')
         timeout = known.get("frame_timeout_ms", cls.frame_timeout_ms)
         if type(timeout) is not int or not 200 <= timeout <= 60000:
             raise ValueError("frame_timeout_ms muss eine ganze Zahl von 200 bis 60000 sein")

@@ -160,6 +160,23 @@ class CountdownTest(unittest.TestCase):
         res = run(countdown([(0, 1000, True, -1)]), end=12)
         self.assertFollows(res, from_t=2.6)
 
+    def test_misread_while_running_keeps_counting(self):
+        # Eine Hand vor dem Bildschirm wird 0,6 s lang stabil als anderer Wert
+        # gelesen (z. B. 0:38 statt 0:30). Die Ausgabe zählt weiter und springt
+        # nicht auf den letzten bestätigten Wert zurück.
+        for direction, sign, start, wrong in (("down", -1, 40, 8), ("up", 1, 300, -8)):
+            with self.subTest(direction=direction):
+                shown = countdown([(0, start, True, sign)])
+
+                def misread(i, text, shown=shown, wrong=wrong):
+                    t = i / FPS + 0.37
+                    return board(shown(t) + wrong) if 10.0 <= t < 10.6 else text
+                res = run(shown, direction=direction, end=16, outlier=misread)
+                self.assertFollows(res, from_t=2.6)
+                outs = [st.seconds for t, v, st in res if t > 2.6]
+                steps = [(b - a) * sign for a, b in zip(outs, outs[1:])]
+                self.assertGreaterEqual(min(steps), 0, "Ausgabe springt gegen die Zählrichtung")
+
     # --- Richtung "auto" --------------------------------------------------
 
     def test_auto_detects_countdown(self):

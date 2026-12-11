@@ -13,6 +13,8 @@ Zwei Stufen:
        bei stehender Uhr, Startwert).
   Gleicher Wert länger als stop_ms -> Uhr steht.
   Keine gültige Lesung -> Weiterzählen ab letztem Sekundenwechsel bis coast_ms.
+  Eine laufende Uhr zählt auch weiter, solange die Tafel einen unbestätigten
+  anderen Wert zeigt (Fehllesung oder noch nicht bestätigte Korrektur).
   Danach gibt es keine Zeit mehr (source=stale, time=None), bis die Tafel
   wieder gelesen wird.
 
@@ -188,15 +190,14 @@ class ClockTracker:
             pred = self.anchor_v + self.sign * int(t - self.anchor_t + 0.02)
             if self.sign < 0:
                 pred = max(0, pred)   # Countdown nie unter 00:00
-        pend_matches = (pred is not None and latest and pred in self.recent
-                        and self.recent[pred][-1] == self.last_read_t)
-        if self.running and pred is not None and (
-                current is None or pend_matches
-                or (current != self.observed and abs(current - pred) <= 1)):
-            # Tafel nicht lesbar, oder sie zeigt schon den nächsten (noch nicht
-            # bestätigten) Wert -> ab letztem Sekundenwechsel weiterzählen.
-            # Ein großer Sprung (Korrektur) wird nicht vorhergesagt, sondern
-            # nach correct_ms übernommen.
+        if self.running and pred is not None and current != self.observed:
+            # Laufende Uhr, aber die Tafel zeigt den bestätigten Wert nicht:
+            # unlesbar, schon der nächste Wert, oder ein unbestätigter anderer
+            # Wert (Fehllesung, etwa eine Hand vor dem Bildschirm, oder eine
+            # Korrektur) -> ab letztem Sekundenwechsel weiterzählen. Den
+            # bestätigten Wert zu halten, ließe die Ausgabe zurückspringen.
+            # Eine Korrektur wird erst nach Bestätigung (Folge oder correct_ms)
+            # übernommen.
             sec = pred
         else:
             # Tafel zeigt den bestätigten Wert -> genau den anzeigen (kein

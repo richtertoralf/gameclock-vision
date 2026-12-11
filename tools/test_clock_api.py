@@ -58,13 +58,13 @@ class ClockApiTest(unittest.TestCase):
         engine.source = SimpleNamespace(connected=True, last_error="")
         return engine
 
-    def feed(self, seconds: float, value=None, running=True, readable=True, engine=None):
-        """Bilder mit FPS einspeisen. value: Anzeige in s beim Start."""
+    def feed(self, seconds: float, value=None, running=True, readable=True, engine=None, step=1):
+        """Bilder mit FPS einspeisen. value: Anzeige in s beim Start, step: +1/-1."""
         engine = engine or self.engine
         start = self.t
         for _ in range(int(round(seconds * FPS))):
             if readable and value is not None:
-                shown = value + int(self.t - start) if running else value
+                shown = value + step * int(self.t - start) if running else value
                 engine.decoder.text = board(shown)
             else:
                 engine.decoder.text = None
@@ -109,6 +109,27 @@ class ClockApiTest(unittest.TestCase):
         self.assertEqual(c["value_ms"], 0)
         self.assertEqual(c["display"], "00:00")
         self.assertIs(c["running"], False)
+
+    def test_countdown_direction(self):
+        engine = self.make_engine(direction="down")
+        self.assertEqual(engine.clock_v1(self.t)["direction"], "down")
+        self.feed(5, value=180, step=-1, engine=engine)
+        c = self.clock(engine=engine)
+        self.assertEqual(c["direction"], "down")
+        self.assertEqual(c["value_ms"], 176_000)
+        self.assertIs(c["running"], True)
+
+    def test_direction_change_resets_tracker(self):
+        self.feed(5, value=120)
+        self.assertEqual(self.clock()["quality"], "reported")
+        self.engine.update_config({"direction": "auto"})
+        c = self.clock()
+        self.assertEqual(c["quality"], "unavailable")
+        self.assertEqual(c["direction"], "unknown")
+        self.engine.update_config({"coast_ms": 4000})   # gleiche Richtung: kein Reset
+        self.feed(3, value=60, step=-1)
+        self.engine.update_config({"coast_ms": 3000})
+        self.assertEqual(self.clock()["direction"], "down")
 
     # --- Ablauf von coast_ms --------------------------------------------
 

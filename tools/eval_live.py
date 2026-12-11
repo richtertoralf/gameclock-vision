@@ -25,7 +25,8 @@ def main():
             return response.read()
     config = Config.from_dict(json.loads(get('/api/config')))
     decoder = SegmentDecoder(config)
-    tracker = ClockTracker(config.stable_ms, config.correct_ms, config.stop_ms, config.coast_ms)
+    tracker = ClockTracker(config.stable_ms, config.correct_ms, config.stop_ms, config.coast_ms,
+                           config.direction)
     start = time.monotonic()
     counts = Counter()
     next_report = start

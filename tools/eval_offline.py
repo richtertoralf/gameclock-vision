@@ -74,7 +74,7 @@ def main():
     if a.save_config:
         json.dump(cfg.to_dict(), open(a.save_config, "w"), indent=2)
     dec = SegmentDecoder(cfg)
-    trk = ClockTracker(cfg.stable_ms, cfg.correct_ms, cfg.stop_ms, cfg.coast_ms)
+    trk = ClockTracker(cfg.stable_ms, cfg.correct_ms, cfg.stop_ms, cfg.coast_ms, cfg.direction)
 
     gt = None
     gt_path = a.gt or (a.video.rsplit(".", 1)[0] + "_gt.csv")

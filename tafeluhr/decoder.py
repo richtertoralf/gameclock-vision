@@ -65,7 +65,12 @@ class Config:
     stable_ms: int = 150      # Übernahme bei +1 s (ca. 2 Frames bei 10 fps)
     correct_ms: int = 1200    # Übernahme bei Sprüngen (Korrektur, Reset)
     stop_ms: int = 1600       # so lange unverändert -> Uhr steht
-    coast_ms: int = 30000     # max. Vorhersage ohne Lesung (verdeckt)
+    coast_ms: int = 30000     # max. Vorhersage ohne Lesung (verdeckt), danach keine Zeit
+    frame_timeout_ms: int = 2000  # ohne neues Bild so lange -> quality "unavailable"
+    # Latenz vom Tablet/der Tafel bis zum Empfang des Bildes (ms) und ob sie
+    # gemessen ("measured") oder angenommen ("assumed") ist. None = keine Angabe.
+    ingest_latency_ms: int | None = None
+    ingest_latency_basis: str | None = None
 
     @classmethod
     def from_dict(cls, d: dict) -> "Config":
@@ -83,6 +88,14 @@ class Config:
                 x0, y0, x1, y1 = rect
                 if not (0 <= x0 < x1 <= FULL_W and 0 <= y0 < y1 <= FULL_H):
                     raise ValueError("Messfeld liegt außerhalb des entzerrten Bildes")
+        latency = known.get("ingest_latency_ms")
+        if latency is not None and (type(latency) is not int or not 0 <= latency <= 10000):
+            raise ValueError("ingest_latency_ms muss eine ganze Zahl von 0 bis 10000 sein oder null")
+        if known.get("ingest_latency_basis") not in (None, "measured", "assumed"):
+            raise ValueError('ingest_latency_basis muss "measured", "assumed" oder null sein')
+        timeout = known.get("frame_timeout_ms", cls.frame_timeout_ms)
+        if type(timeout) is not int or not 200 <= timeout <= 60000:
+            raise ValueError("frame_timeout_ms muss eine ganze Zahl von 200 bis 60000 sein")
         return cls(**known)
 
     def to_dict(self) -> dict:

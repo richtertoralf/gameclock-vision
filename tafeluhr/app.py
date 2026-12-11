@@ -31,7 +31,7 @@ from collections import deque
 from .autofit import autofit
 from .decoder import Config, SegmentDecoder, default_digit_x, segment_rects, FULL_W, FULL_H
 from .source import FFmpegSource, Recorder
-from .tracker import ClockTracker
+from .tracker import ClockTracker, fmt
 
 log = logging.getLogger("tafeluhr")
 STATIC = Path(__file__).parent / "static"
@@ -219,7 +219,7 @@ class Engine:
             "instance_id": self.instance_id,
             "seq": seq,
             "value_ms": value_ms,
-            "display": st.time if valid else None,
+            "display": fmt(st.seconds, cfg.time_format) if valid else None,
             "direction": direction,
             "running": running,
             "quality": quality,

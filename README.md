@@ -11,7 +11,7 @@ Erkennt Spielzeiten aus abgefilmten Sportuhren und stellt sie anderen Anwendunge
 
 Das Projekt entstand beim Einsatz an einer alten LED-Spieluhr während eines Blindenfußballturniers. Ein Netz vor der Anzeige, teilweise verdeckte Lämpchen und die Segmentdarstellung erschwerten die Erkennung mit Standard-OCR. Deshalb verwendet die Anwendung eine eigene Auswertung der einzelnen Siebensegmente und eine zeitliche Stabilisierung der Lesungen.
 
-Ziel sind Anwendungen bei Sportarten wie Fußball, Basketball und Boxen. **Die aktuelle Implementierung unterstützt vierstellige Siebensegmentanzeigen im Format `MM:SS` und einen Uhr-Tracker für aufwärts zählende Uhren und Countdowns.** Zusätzliche Anzeigeformate und sportartspezifische Spielregeln sind noch nicht implementiert. Der Countdown ist bisher nur in Szenariotests ohne Video geprüft. Die getestete Anzeige stammt aus dem Blindenfußball; eine allgemeine Eignung für alle Sportuhren ist damit nicht belegt.
+Ziel sind Anwendungen bei Sportarten wie Fußball, Basketball und Boxen. **Die aktuelle Implementierung unterstützt vierstellige Siebensegmentanzeigen im Format `MM:SS` oder `M:SS` (führende Ziffer dunkel) und einen Uhr-Tracker für aufwärts zählende Uhren und Countdowns.** Zusätzliche Anzeigeformate und sportartspezifische Spielregeln sind noch nicht implementiert. Der Countdown ist bisher nur in Szenariotests ohne Video geprüft. Die getestete Anzeige stammt aus dem Blindenfußball; eine allgemeine Eignung für alle Sportuhren ist damit nicht belegt.
 
 Der Python-Paketname und Startbefehl bleiben für diese Version `tafeluhr`.
 
@@ -96,7 +96,7 @@ Für Grafiksysteme und andere Anwendungen ist `GET /api/v1/clock` vorgesehen: Ze
 |---|---|
 | `GET /api/v1/clock` | Uhrzustand nach Vertrag `gameclock-vision.clock/1` |
 | `GET /api/state` | Gefilterte Uhrzeit, Laufstatus, Qualitätshinweise und Betriebsmetriken als JSON |
-| `GET /api/time.txt` | Nur `MM:SS`; `--:--`, solange kein gültiger Wert vorliegt (vor der ersten Übernahme, veraltet oder ohne neue Bilder) |
+| `GET /api/time.txt` | Nur die Zeit im eingestellten Format (`MM:SS` oder `M:SS`); `--:--`, solange kein gültiger Wert vorliegt (vor der ersten Übernahme, veraltet oder ohne neue Bilder) |
 | `WS /ws` | JSON bei Änderungen von Uhrzeit, Laufstatus oder Herkunft; ansonsten ungefähr alle 0,5 Sekunden |
 | `GET /api/config` | Kalibrierung, effektive Messfelder, Nachführungsversatz und Bildgrößen |
 | `POST /api/config` | Konfigurationsänderungen; `{"reset_clock": true}` setzt den Tracker zurück |
@@ -149,12 +149,13 @@ Bekannte Grenzen des übernommenen Stands:
 - Der Tracker verwendet `confidence` nicht für seine Übernahmeentscheidungen.
 - Vollständig verdeckte Segmente und unpassende Kalibrierung können Lesungen verhindern oder falsche Ziffern erzeugen.
 - Der Code kennt keine sportartspezifischen Regeln für Halbzeiten, Runden, Auszeiten oder Periodenwechsel.
+- Das Format `M:SS` setzt feste Ziffernpositionen voraus: Die Anzeige lässt die führende Stelle dunkel und verschiebt die übrigen Ziffern nicht. Zentrierte Darstellungen, bei denen `9:59` anders steht als `10:00`, werden noch nicht unterstützt.
 - Die Zeitstempel des Livebetriebs beziehen sich auf den Empfang der Bilder. Die Latenz bis dahin lässt sich als `ingest_latency_ms` eintragen; Overlayverzögerungen müssen bei der Integration berücksichtigt werden.
 
 ## Tests und Offline-Auswertung
 
 ```bash
-.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments tools.test_clock_api tools.test_countdown
+.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments tools.test_clock_api tools.test_countdown tools.test_time_format
 .venv/bin/python -B tools/test_tracker.py
 node tools/test_segment_ui.cjs
 ```

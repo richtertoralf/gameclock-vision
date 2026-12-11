@@ -36,7 +36,7 @@ Schema `gameclock-vision.clock/1`. Abnehmer fragen den Endpunkt alle 250–500 m
 | `instance_id` | Neu bei jedem Prozessstart. Ein Wechsel bedeutet Neustart; `seq` beginnt dann neu |
 | `seq` | Steigt mit jedem neuen Zustand. Gleiche `seq` bedeutet gleicher Zustand. Abnehmer verwerfen Antworten mit kleinerer `seq` derselben `instance_id` |
 | `value_ms` | Angezeigte Zeit als ganze Zahl in Millisekunden, Auflösung 1 s. `null` bei `stale` und `unavailable`. `0` ist ein gültiger Wert |
-| `display` | Zeit als Text im Format der Anzeige, heute immer `MM:SS`. Nur zur Diagnose; `null` ohne gültigen Wert |
+| `display` | Zeit als Text im eingestellten Format der Anzeige (`MM:SS` oder `M:SS`, etwa `02:47` oder `2:47`). Nur zur Diagnose; `null` ohne gültigen Wert |
 | `direction` | `up` oder `down` wie eingestellt; bei `direction: auto` die erkannte Richtung, vorher `unknown` |
 | `running` | `true` oder `false`; `null` bei `stale` und `unavailable`. Ein Countdown steht bei `0` immer (`false`) |
 | `quality` | Siehe unten |
@@ -80,6 +80,7 @@ Die Werte stehen in der Konfigurationsdatei (`--config`, Vorgabe `tafeluhr.json`
 | Schlüssel | Vorgabe | Bedeutung |
 |---|---|---|
 | `direction` | `up` | Zählrichtung: `up`, `down` (Countdown) oder `auto`. Ein Wechsel setzt den Tracker zurück |
+| `time_format` | `MM:SS` | Anzeigeformat: `MM:SS` (vier Ziffern) oder `M:SS` (die führende Minutenziffer darf ganz dunkel sein und gilt dann als 0) |
 | `coast_ms` | 30000 | Höchstdauer der Fortschreibung ohne bestätigte Lesung; danach `stale`. Empfehlung für Boxen: 3000 |
 | `frame_timeout_ms` | 2000 | Ohne neues Bild so lange: `unavailable`. Erlaubt 200–60000 |
 | `ingest_latency_ms` | `null` | Latenz von der Anzeige bis zum Empfang in ms, 0–10000 |
@@ -96,7 +97,7 @@ curl -s -X POST http://HOST:8090/api/config \
 | Schnittstelle | Verhalten |
 |---|---|
 | `GET /api/state` | Unverändert, zusätzlich `quality` (wie oben), `last_frame_age_ms` und `direction`. Bei `source: stale` sind `time` und `seconds` jetzt `null` |
-| `GET /api/time.txt` | `MM:SS` bei `reported` und `predicted`, sonst `--:--` |
+| `GET /api/time.txt` | Zeit im eingestellten Format (`MM:SS` oder `M:SS`) bei `reported` und `predicted`, sonst `--:--` |
 | `WS /ws` | Inhalt wie `/api/state`, bei Änderung sofort, sonst etwa alle 0,5 s |
 
 ## Prüfen ohne Kamera

@@ -32,8 +32,10 @@ def to_seconds(text: str) -> int:
     return int(text[:2]) * 60 + int(text[2:])
 
 
-def fmt(sec: int) -> str:
+def fmt(sec: int, time_format: str = "MM:SS") -> str:
     sec = max(0, min(sec, 99 * 60 + 59))
+    if time_format == "M:SS":
+        return f"{sec // 60}:{sec % 60:02d}"
     return f"{sec // 60:02d}:{sec % 60:02d}"
 
 

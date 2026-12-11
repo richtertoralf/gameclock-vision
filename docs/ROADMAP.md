@@ -1,7 +1,8 @@
 # Roadmap gameclock-vision
 
-Stand: 11.12.2026, Grundlage `main` bei `bbcf460`. Die Reihenfolge ist ein
-Vorschlag; Entscheidungen werden mit Datum nachgetragen.
+Stand: 11.12.2026, Grundlage `main` bei `40381b7` (nach D1, D2, D3, D6 und
+dem Tracker-Fix). Die Reihenfolge ist ein Vorschlag; Entscheidungen werden
+mit Datum nachgetragen.
 
 ## Ziele
 
@@ -18,33 +19,54 @@ Grundsatz: Die vorhandene Kette aus FFmpeg-Quelle, Browserkalibrierung,
 Segmentdecoder, Tracker und HTTP-Schnittstelle wird erweitert. Es entsteht
 kein paralleles Werkzeug.
 
-## Ist-Stand (geprüft am 11.12.2026)
+## Ist-Stand (geprüft am 11.12.2026 auf `40381b7`)
 
-**Implementiert:** vierstellige Siebensegmentanzeige `MM:SS` (Rot- und
-Helligkeitsmodus), perspektivische Kalibrierung im Browser, Autofit,
-begrenzte Ziffernnachführung, Tracker für aufwärts zählende Uhren mit Stopp,
-Reset und Korrektur, `GET /api/state`, `GET /api/time.txt`, `WS /ws`,
-Rohaufzeichnung und CSV-Protokoll.
+**Implementiert:** vierstellige Siebensegmentanzeige im Format `MM:SS` oder
+`M:SS` mit dunkler führender Ziffer (Rot- und Helligkeitsmodus),
+perspektivische Kalibrierung im Browser, Autofit, begrenzte
+Ziffernnachführung, Tracker für aufwärts zählende Uhren und Countdowns
+(`direction`: `up`, `down`, `auto`) mit Stopp, Reset und Korrektur.
+Ausgabevertrag `GET /api/v1/clock` mit Qualität, Alter, Zeitstempeln und
+Bildfrische ([`docs/API.md`](API.md)); `GET /api/state`, `GET /api/time.txt`,
+`WS /ws`, Rohaufzeichnung und CSV-Protokoll. Synthetische Testvideos für
+Fußball und Boxen-Countdown, als LED-Tafel oder Tablet-Anzeige.
 
-**Getestet (ausgeführt):** 15 Unittests (`test_alignment`,
-`test_red_tracking`, `test_segments`), 9 Tracker-Szenarien, JavaScript-Test
-der Kalibrieroberfläche: alle grün. Offline-Lauf über den echten Clip 03 mit
+**Getestet (ausgeführt):** 69 Unittests in sieben Modulen, 9
+Tracker-Szenarien, JavaScript-Test der Kalibrieroberfläche: alle grün. Die
+Ausgaben der acht Prag-Clips wurden vor und nach jedem Schritt verglichen;
+jede Abweichung ist in #11 bis #15 begründet. Clip 03 mit
 `kalibrierung-final.json`: 922 von 1200 Bildern lesbar (77 %); die Ausgabe
-folgt von 16:49 bis 18:49 einer linear laufenden Uhr mit höchstens 1 s
-Abweichung, ein Rückschritt um 1 s. Ohne Referenzzeiten ist das eine
-Zeitreihe, keine Genauigkeitsmessung.
+folgt von 16:52 bis 18:49 einer linear laufenden Uhr, 15 Bilder weichen um
+1 s ab, kein Rückschritt. Ohne Referenzzeiten ist das eine Zeitreihe, keine
+Genauigkeitsmessung. Synthetischer Boxen-Countdown auf einer Tablet-Anzeige
+(Runde 40 s, Pause 20 s, mit Referenzzeiten): 87 % der Bilder exakt;
+Abweichungen über 1 s nur kurz nach einem Reset.
 
-**Lücken für Döbeln** (Belege im
+**Nicht geprüft:** Countdown und `M:SS` an einer echten Anzeige,
+Tablet-Erkennung mit realem Material, Smartphone-Strecke über MediaMTX,
+Latenz.
+
+**Bekannte Grenzen:**
+- Ein Reset erscheint erst nach seiner Bestätigung, etwa 1,2 s später.
+- Stoppt die Uhr, während die Anzeige verdeckt oder unlesbar ist, zählt die
+  Ausgabe bis zur Bestätigung des Haltewerts weiter (etwa 1,2 s) und springt
+  dann zurück (Prag-Clip 06: ein Rückschritt um 2 s).
+- Bei falsch eingestellter Richtung läuft die Ausgabe nicht mit und wird nach
+  `coast_ms` veraltet.
+- Die synthetische LED-Tafel wird im Rotmodus deutlich schlechter gelesen als
+  die echten Aufnahmen; das betrifft den Decoder, nicht den Generator.
+
+**Lücken für Döbeln** (festgestellt am 11.12.2026 vor D1; Belege im
 [Architekturaudit](architektur-und-plausibilitaetsaudit-2026-10-04.md)):
 
-| Lücke | Wirkung | Paket |
-|---|---|---|
-| Nur aufwärts zählend, auch im Autofit | Countdown wird nicht übernommen | D2 |
-| Fortschreibung ohne wirksame Grenze; `time.txt` ohne Qualitätshinweis | Eine nicht mehr belegte Zeit kann als gültig erscheinen | D1 |
-| Keine Prüfung der Bildfrische | Eingefrorener Stream bleibt `source_connected=true` (Prag) | D1 |
-| Kein Feld für Richtung, Dauer in ms, Zeitstempel der Beobachtung | Die Grafik-Engine kann ihren quellenneutralen Timer-Zustand nicht füllen | D1 |
-| Genau vier Ziffern | Anzeigen wie `2:59` (drei Ziffern) nicht lesbar | D3 |
-| Nur Siebensegment-Auswertung | Bildschirmschriften eines Tablets möglicherweise nicht lesbar | D4 |
+| Lücke | Wirkung | Paket | Stand |
+|---|---|---|---|
+| Nur aufwärts zählend, auch im Autofit | Countdown wird nicht übernommen | D2 | erledigt (#12) |
+| Fortschreibung ohne wirksame Grenze; `time.txt` ohne Qualitätshinweis | Eine nicht mehr belegte Zeit kann als gültig erscheinen | D1 | erledigt (#11) |
+| Keine Prüfung der Bildfrische | Eingefrorener Stream bleibt `source_connected=true` (Prag) | D1 | erledigt (#11) |
+| Kein Feld für Richtung, Dauer in ms, Zeitstempel der Beobachtung | Die Grafik-Engine kann ihren quellenneutralen Timer-Zustand nicht füllen | D1 | erledigt (#11) |
+| Genau vier Ziffern | Anzeigen wie `2:59` (drei Ziffern) nicht lesbar | D3 | erledigt für `M:SS` (#13); variable Ziffernzahl in P3 |
+| Nur Siebensegment-Auswertung | Bildschirmschriften eines Tablets möglicherweise nicht lesbar | D4 | offen, Tablet-Material fehlt |
 
 ## Abgrenzung
 
@@ -60,18 +82,18 @@ Zeitreihe, keine Genauigkeitsmessung.
 
 | Termin | Fixpunkt |
 |---|---|
-| 11.12. | Schnittstellenentwurf v1 mit der Grafik-Engine abgestimmt (Felder passen, Abruf per Polling) |
-| Mo 14.12. | D1 gemergt; die Grafik-Engine kann gegen eine echte Instanz und ein Fake-Video testen. Spätester Termin für die Entscheidung über die Uhrquelle und für Tablet-Material |
-| Di 15.12. | D2, D3 gemergt; Regression der Prag-Clips unverändert |
+| 11.12. | Schnittstellenentwurf v1 mit der Grafik-Engine abgestimmt (Felder passen, Abruf per Polling). Erledigt; außerdem D1, D2, D3, D6 und Tracker-Fix gemergt (#11 bis #15) |
+| Mo 14.12. | D1 gemergt (erledigt am 11.12.); die Grafik-Engine kann gegen eine echte Instanz und ein Fake-Video testen. Spätester Termin für die Entscheidung über die Uhrquelle und für Tablet-Material |
+| Di 15.12. | D2, D3 gemergt (erledigt am 11.12.); Abweichungen der Prag-Clips begründet |
 | Mi 16.12. | D4, D5: Tablet-Erkennung mit realem Smartphone-Video geprüft; D7 Bedienanleitung und Go/No-Go-Liste |
 | Do 17.12. | Ende-zu-Ende-Probe mit Grafik-Engine und LiveScore (vorgeschlagen; am 18.12. ist die Grafik-Engine anderweitig gebunden) |
 | Sa 19.12. | 15:00 Aufbau, 18:15 Vorkämpfe als technischer Test, ab 19:00 öffentlich |
 
 ## P1 – Döbeln (bis 17.12.)
 
-**D1 – Ausgabevertrag v1 und sichere Ausgabe**
-- Neuer Endpunkt `GET /api/v1/clock` (siehe Anhang), dokumentiert in
-  `docs/API.md`. Die Grafik-Engine fragt ihn alle 250–500 ms ab.
+**D1 – Ausgabevertrag v1 und sichere Ausgabe** (erledigt, #11)
+- Neuer Endpunkt `GET /api/v1/clock`, dokumentiert in
+  [`docs/API.md`](API.md). Die Grafik-Engine fragt ihn alle 250–500 ms ab.
   `/api/state`, `/api/time.txt` und `/ws` bleiben bestehen.
 - `coast_ms` wird eine wirksame Grenze: Danach keine Zeit mehr als gültig,
   sondern `quality: stale` ohne Wert. Empfehlung Boxen 3000 ms.
@@ -82,7 +104,7 @@ Zeitreihe, keine Genauigkeitsmessung.
 - Abnahme: Tests für Ablauf, eingefrorene Quelle, Neustart (neue
   `instance_id`), 00:00 gültig.
 
-**D2 – Countdown im vorhandenen Tracker**
+**D2 – Countdown im vorhandenen Tracker** (erledigt, #12)
 - Neuer Konfigurationswert `direction`: `up` (Vorgabe, bisheriges Verhalten),
   `down`, `auto`. Folgeerkennung, Vorhersage und Laufstatus mit Vorzeichen;
   ein Countdown wird nie unter 00:00 vorhergesagt und steht dort.
@@ -93,16 +115,23 @@ Zeitreihe, keine Genauigkeitsmessung.
 - Regression: Ausgaben der acht Prag-Clips vor und nach der Änderung
   vergleichen; Abweichungen müssen begründet sein.
 
-**D3 – Format `M:SS`**
+**D3 – Format `M:SS`** (erledigt, #13)
 - Führende Minutenziffer darf dunkel sein und gilt dann als 0. Kleinster
   Eingriff ohne Umbau der 28 Messfelder; variable Ziffernzahl folgt mit den
   Displayprofilen (P3).
 
-**D4 – Tablet-Anzeige**
+**Tracker-Fix** (erledigt, #15): Zeigt die Anzeige kurz einen unbestätigten
+anderen Wert (Fehllesung oder noch nicht bestätigte Korrektur), zählt eine
+laufende Uhr weiter, statt auf einen alten Wert zurückzuspringen.
+
+**D4 – Tablet-Anzeige** (offen; Tablet-Material fehlt)
 1. App, Anzeige und Farben klären; Bildschirmaufnahme und reales
-   Smartphone-Video der Tablet-Uhr beschaffen.
+   Smartphone-Video der Tablet-Uhr beschaffen. Reale Tablet-Clips aus D6
+   gehören hierher.
 2. Vorhandenen Helligkeitsmodus prüfen. Siebensegment-ähnliche Schriften
-   funktionieren damit voraussichtlich ohne neuen Code.
+   funktionieren damit voraussichtlich ohne neuen Code. Die synthetische
+   Tablet-Anzeige aus D6 wird so gelesen; für die echte App zeigt das erst
+   reales Material.
 3. Nur falls nötig: Glyphenmodus im bestehenden Werkzeug
    (`recognizer: glyphs`). Ziffernvorlagen lernt der Bediener im Browser,
    indem er die angezeigte Zeit eingibt; die Erkennung vergleicht je
@@ -114,23 +143,30 @@ Zeitreihe, keine Genauigkeitsmessung.
   aus, keine Benachrichtigungen, Smartphone fest montiert, Belichtung und
   Fokus fest, Reflexionen und Moiré prüfen.
 
-**D5 – Smartphone als Quelle**
+**D5 – Smartphone als Quelle** (offen; Rechner und MediaMTX-Pfad fehlen)
 - IRL Pro (oder opencam-srt) → MediaMTX → gameclock-vision über SRT oder
   RTSP; vorhandene Quelle und Kalibrierung, kein neuer Eingang.
 - Latenz vom Tablet bis zur API einmal messen und als `ingest_latency_ms`
-  konfigurierbar machen; die API sagt, ob der Wert gemessen oder nur
-  angenommen ist. Ohne Angabe bleiben Latenz und `event_time_ms` unbekannt.
+  mit `ingest_latency_basis: measured` eintragen. Die Einstellung gibt es
+  seit D1; ohne Angabe bleiben Latenz und `event_time_ms` unbekannt.
 - MediaMTX ist gemeinsame Infrastruktur: Den Pfad für das Smartphone trägt
   ein, wer MediaMTX am Einsatzort betreibt; Abschnitte anderer Anwendungen
   bleiben unverändert.
 
-**D6 – Testmaterial**
-- `gen_testvideo.py` um Countdown-Abläufe und eine Tablet-ähnliche Anzeige
-  erweitern; reale Tablet-Clips nach dem Muster von `testdata/` ablegen,
-  sofern sie keine personenbezogenen Daten zeigen.
+**D6 – Testmaterial** (synthetischer Teil erledigt, #14)
+- `gen_testvideo.py` erzeugt einen Boxen-Countdown (Runde, Pause, Stopp,
+  Reset, `0:00`) als LED-Tafel oder Tablet-Anzeige, mit Referenzzeiten und
+  passender Kalibrierung.
+- Reale Tablet-Clips nach dem Muster von `testdata/` ablegen, sofern sie
+  keine personenbezogenen Daten zeigen; weitergeführt unter D4.
 
 **D7 – Bedienanleitung und Go/No-Go**
 - Aufbau, Start, Kalibrierung, Kontrolle, Rückfall (Uhrgrafik aus).
+- Einstellungen für Boxen: `direction: down` (oder `auto`),
+  `time_format: M:SS`, `coast_ms: 3000`. Das Messfeld schließt die dunkle
+  führende Ziffer ein.
+- Verdeckungen der Anzeige, etwa durch eine Hand am Tablet, so gering wie
+  möglich halten; ohne Lesung schreibt der Tracker höchstens `coast_ms` fort.
 - Dokumentierte Grenze: Der Server hat keine Anmeldung und läuft nur im
   Produktionsnetz.
 - Systemuhr des Rechners per NTP synchron, sonst sind `observed_at_ms` und
@@ -205,7 +241,8 @@ vorhandene Material:
   Schnittstelle? Wofür ist das zweite Tablet?
 - Wird die optische Uhr in Döbeln überhaupt eingesetzt? Die Grafik-Engine
   baut ihren Uhr-Adapter vor dem 19.12. nur, wenn die Quelle entschieden ist
-  und D1 bis 15.12. steht; sonst nach Döbeln.
+  und D1 bis 15.12. steht; sonst nach Döbeln. D1 steht seit 11.12.; offen
+  ist die Entscheidung über die Quelle.
 - Welcher Rechner? Döbeln braucht einen eigenen Rechner mit eigener
   Installation der Grafik-Engine.
 - Auf welchem Rechner läuft MediaMTX in Döbeln, und wer trägt dort den Pfad
@@ -217,47 +254,9 @@ vorhandene Material:
   und `predicted` (höchstens `coast_ms`) anzeigen, bei `stale` und
   `unavailable` keine Zeit. Entscheidung über die Gestaltung der Uhrgrafik.
 
-## Anhang: Schnittstellenentwurf v1
+## Anhang: Schnittstelle v1
 
-`GET /api/v1/clock`. Abgestimmter Entwurf, noch nicht implementiert; wird
-mit D1 nach `docs/API.md` übernommen.
-
-```json
-{
-  "schema": "gameclock-vision.clock/1",
-  "instance_id": "4f1c…",
-  "seq": 18234,
-  "value_ms": 167000,
-  "display": "2:47",
-  "direction": "down",
-  "running": true,
-  "quality": "reported",
-  "age_ms": 80,
-  "resolution_ms": 1000,
-  "origin": "optical",
-  "observed_at_ms": 1797770000123,
-  "event_time_ms": 1797769999323,
-  "ingest_latency_ms": 800,
-  "ingest_latency_basis": "measured",
-  "last_value_ms": 167000,
-  "source": {"connected": true, "last_frame_age_ms": 95, "fps": 10.0}
-}
-```
-
-| Feld | Bedeutung |
-|---|---|
-| `instance_id` | Neu bei jedem Prozessstart; ein Wechsel heißt Neustart |
-| `seq` | Steigt mit jedem neuen Zustand; Leser verwerfen ältere Antworten |
-| `value_ms` | Angezeigte Zeit als ganze Zahl in ms (Auflösung 1 s); `null` bei `stale` und `unavailable`. `0` ist gültig |
-| `display` | Angezeigter Text wie erkannt, nur zur Diagnose; `null` ohne gültigen Wert |
-| `direction` | `up`, `down` oder `unknown` |
-| `running` | `true` oder `false`; `null` bei `stale`, `unavailable` oder unbekanntem Laufstatus |
-| `quality` | `reported`: frisch beobachtet (≤ 0,5 s). `predicted`: kurz fortgeschrieben oder gehalten, höchstens `coast_ms`. `stale`: älter, kein Wert. `unavailable`: noch kein Wert, keine Bilder oder Quelle getrennt |
-| `age_ms` | Alter der letzten bestätigten Beobachtung |
-| `origin` | `optical`: optische Erkennung, keine offizielle Zeitnahme |
-| `observed_at_ms` | Empfangszeit des zugrunde liegenden Bildes (Epoch-ms, NTP-synchrone Systemuhr) |
-| `event_time_ms` | Geschätzte Zeit am Tablet: `observed_at_ms − ingest_latency_ms`; `null`, wenn die Latenz unbekannt ist |
-| `ingest_latency_ms` | Latenz vom Tablet bis zum Empfang des Bildes; `null`, wenn nicht angegeben |
-| `ingest_latency_basis` | `measured` (gemessen), `assumed` (angenommen) oder `null` (keine Angabe) |
-| `last_value_ms` | Letzter gültiger Wert, nur zur Diagnose; nicht anzeigen |
-| `source` | Verbindung, Bildfrische und Bildrate der Videoquelle |
+Der mit der Grafik-Engine abgestimmte Entwurf ist mit D1 umgesetzt.
+Maßgeblich sind `GET /api/v1/clock` mit `schema: gameclock-vision.clock/1`
+und [`docs/API.md`](API.md): Felder, Qualitätsregeln, Einstellungen und ein
+Prüfweg ohne Kamera.

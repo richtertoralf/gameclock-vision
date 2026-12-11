@@ -155,7 +155,7 @@ Bekannte Grenzen des übernommenen Stands:
 ## Tests und Offline-Auswertung
 
 ```bash
-.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments tools.test_clock_api tools.test_countdown tools.test_time_format
+.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments tools.test_clock_api tools.test_countdown tools.test_time_format tools.test_gen_testvideo
 .venv/bin/python -B tools/test_tracker.py
 node tools/test_segment_ui.cjs
 ```
@@ -171,12 +171,18 @@ Eine vorhandene Aufnahme mit passender Kalibrierung auswerten:
   --csv /tmp/auswertung.csv
 ```
 
-Ohne Referenz-CSV liefert die Offline-Auswertung eine Zeitreihe, keine Genauigkeitsmessung. Synthetisches Testmaterial lässt sich erzeugen und mit seiner Referenz auswerten:
+Ohne Referenz-CSV liefert die Offline-Auswertung eine Zeitreihe, keine Genauigkeitsmessung. Synthetisches Testmaterial lässt sich erzeugen und mit seiner Referenz auswerten. Der Generator schreibt neben dem Video die Referenz (`*_gt.csv`) und die passende Kalibrierung (`*_config.json`); die Offline-Auswertung findet beide selbst:
 
 ```bash
+# LED-Tafel hinter einem Netz, aufwärts zählend (Blindenfußball)
 .venv/bin/python tools/gen_testvideo.py --out /tmp/test.mp4 --seconds 180
-.venv/bin/python tools/eval_offline.py --video /tmp/test.mp4 --synthetic 420
+.venv/bin/python tools/eval_offline.py --video /tmp/test.mp4
+# Tablet mit Countdown im Format M:SS (Boxen: Runde 3:00, Pause 1:00)
+.venv/bin/python tools/gen_testvideo.py --out /tmp/boxen.mp4 --scenario boxing --display tablet
+.venv/bin/python tools/eval_offline.py --video /tmp/boxen.mp4
 ```
+
+`--scenario` wählt den Ablauf (`football` aufwärts, `boxing` Countdown mit Stopp, 00:00, Pause und Reset), `--display` die Anzeige (`led` oder `tablet`). `--round` und `--rest` verkürzen Runden- und Pausenzeit für schnelle Läufe. Die synthetische LED-Tafel wird mit dem aktuellen Rotmodus deutlich schlechter gelesen als die echten Aufnahmen; das betrifft den Decoder, nicht den Generator.
 
 Für eine laufende Instanz steht zusätzlich eine unabhängige Auswertung ihrer Kamerabilder zur Verfügung:
 

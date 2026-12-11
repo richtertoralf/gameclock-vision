@@ -2,6 +2,7 @@
 
   python3 tools/eval_offline.py --video test.mp4 --config tafeluhr.json
   python3 tools/eval_offline.py --video test.mp4 --synthetic 420   # Testvideo-Geometrie
+  python3 tools/eval_offline.py --video boxen.mp4   # nutzt boxen_config.json und boxen_gt.csv
 
 Ohne Ground Truth (echte Aufnahme) wird nur eine Zeitreihe ausgegeben:
   python3 tools/eval_offline.py --video aufnahme.mkv --config tafeluhr.json --csv out.csv
@@ -18,27 +19,16 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
 from tafeluhr.decoder import Config, SegmentDecoder  # noqa: E402
 from tafeluhr.source import probe_size  # noqa: E402
 from tafeluhr.tracker import ClockTracker, to_seconds  # noqa: E402
+from gen_testvideo import led_config  # noqa: E402
 
 
 def synthetic_config(board_px: int) -> Config:
-    """Kalibrierung passend zu tools/gen_testvideo.py (so, wie man sie von Hand zieht)."""
-    W, BW = 1920, 2000
-    bh = int(board_px * 720 / BW)
-    bx, by = (W - board_px) // 2 + 60, 360
-    k = board_px / BW
-    m = 9  # mm Rand um die LED-Mitten
-    skew = 0.10 * 330
-    x0, x1 = 610 - m, 1265 + 165 + m
-    y0, y1 = 170 - m, 500 + m
-    quad = [[bx + (x0 + skew) * k, by + y0 * k], [bx + (x1 + skew) * k, by + y0 * k],
-            [bx + x1 * k, by + y1 * k], [bx + x0 * k, by + y1 * k]]
-    width = x1 - x0
-    lefts = [610, 805, 1070, 1265]
-    return Config(quad=quad, digit_w=(165 + 2 * m) / width,
-                  digit_x=[(lx - m - x0) / width for lx in lefts])
+    """Kalibrierung der LED-Tafel aus tools/gen_testvideo.py (so, wie man sie von Hand zieht)."""
+    return Config.from_dict(led_config(board_px))
 
 
 def frames(path: str, fps: float):
@@ -67,10 +57,17 @@ def main():
     ap.add_argument("--save-config", help="verwendete Kalibrierung als JSON speichern")
     a = ap.parse_args()
 
+    config_path = a.config
+    if not a.synthetic and not config_path:
+        # Von gen_testvideo.py mitgeschriebene Kalibrierung
+        config_path = a.video.rsplit(".", 1)[0] + "_config.json"
+        if not os.path.exists(config_path):
+            ap.error("--config oder --synthetic angeben")
+        print(f"Kalibrierung: {config_path}")
     if a.synthetic:
         cfg = synthetic_config(a.synthetic)
     else:
-        cfg = Config.from_dict(json.load(open(a.config)))
+        cfg = Config.from_dict(json.load(open(config_path)))
     if a.save_config:
         json.dump(cfg.to_dict(), open(a.save_config, "w"), indent=2)
     dec = SegmentDecoder(cfg)

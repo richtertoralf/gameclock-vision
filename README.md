@@ -11,7 +11,7 @@ Erkennt Spielzeiten aus abgefilmten Sportuhren und stellt sie anderen Anwendunge
 
 Das Projekt entstand beim Einsatz an einer alten LED-Spieluhr während eines Blindenfußballturniers. Ein Netz vor der Anzeige, teilweise verdeckte Lämpchen und die Segmentdarstellung erschwerten die Erkennung mit Standard-OCR. Deshalb verwendet die Anwendung eine eigene Auswertung der einzelnen Siebensegmente und eine zeitliche Stabilisierung der Lesungen.
 
-Ziel sind Anwendungen bei Sportarten wie Fußball, Basketball und Boxen. **Die aktuelle Implementierung unterstützt vierstellige Siebensegmentanzeigen im Format `MM:SS` und einen aufwärtszählenden Uhr-Tracker.** Countdown, zusätzliche Anzeigeformate und sportartspezifische Spielregeln sind noch nicht implementiert. Die getestete Anzeige stammt aus dem Blindenfußball; eine allgemeine Eignung für alle Sportuhren ist damit nicht belegt.
+Ziel sind Anwendungen bei Sportarten wie Fußball, Basketball und Boxen. **Die aktuelle Implementierung unterstützt vierstellige Siebensegmentanzeigen im Format `MM:SS` und einen aufwärtszählenden Uhr-Tracker.** Countdown, zusätzliche Anzeigeformate und sportartspezifische Spielregeln sind noch nicht implementiert. Die getestete Anzeige stammt aus dem Blindenfußball; eine allgemeine Eignung für alle Sportuhren ist damit nicht belegt. Geplante Schritte stehen in der [Roadmap](docs/ROADMAP.md).
 
 Der Python-Paketname und Startbefehl bleiben für diese Version `tafeluhr`.
 

@@ -13,6 +13,8 @@ Zwei Stufen:
        bei stehender Uhr, Startwert).
   Gleicher Wert länger als stop_ms -> Uhr steht.
   Keine gültige Lesung -> Weiterzählen ab letztem Sekundenwechsel bis coast_ms.
+  Danach gibt es keine Zeit mehr (source=stale, time=None), bis die Tafel
+  wieder gelesen wird.
 """
 from __future__ import annotations
 
@@ -160,10 +162,12 @@ class ClockTracker:
             # Tafel zeigt den bestätigten Wert -> genau den anzeigen (kein
             # Vorlaufen, kein Zurückspringen, wenn die Uhr angehalten wird)
             sec = self.observed
-        st.seconds, st.time, st.running = sec, fmt(sec), self.running
         if age is not None and age > self.coast:
+            # Wirksame Grenze: keine fortgeschriebene Zeit mehr als Ausgabe.
             st.source = "stale"
-        elif not fresh:
+            return st
+        st.seconds, st.time, st.running = sec, fmt(sec), self.running
+        if not fresh:
             st.source = "predicted"
         elif current == self.observed:
             st.source = "board"

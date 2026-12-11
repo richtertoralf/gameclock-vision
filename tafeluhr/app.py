@@ -2,8 +2,9 @@
 
 Start:  python3 -m tafeluhr --source srt://... --port 8090
 Web-UI: http://<host>:8090/          (Kalibrierung + Status)
-API:    GET /api/state   JSON
-        GET /api/time.txt  nur "MM:SS"
+API:    GET /api/v1/clock  JSON nach Vertrag gameclock-vision.clock/1 (docs/API.md)
+        GET /api/state   JSON
+        GET /api/time.txt  nur "MM:SS", ohne gültigen Wert "--:--"
         WS  /ws          JSON-Push (5x pro Sekunde + bei Änderung)
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ import logging
 import os
 import threading
 import time
+import uuid
 from dataclasses import asdict
 from pathlib import Path
 
@@ -33,6 +35,8 @@ from .tracker import ClockTracker
 
 log = logging.getLogger("tafeluhr")
 STATIC = Path(__file__).parent / "static"
+CLOCK_SCHEMA = "gameclock-vision.clock/1"
+REPORTED_MAX_AGE_MS = 500   # älter -> höchstens "predicted"
 GEOMETRY_KEYS = {"auto_follow", "segment_overrides", "quad", "digit_w", "colon_w", "thick", "digit_x", "color_mode", "y_top", "y_bot"}
 
 
@@ -46,9 +50,17 @@ class Engine:
         self.lock = threading.Lock()
         self.frame: np.ndarray | None = None
         self.reading = None
-        self.state = self.tracker.state(time.time())
+        # Interne Zeiten (Tracker, Intervalle) laufen auf der monotonen Uhr,
+        # Zeitstempel nach außen auf der Systemuhr (Epoch).
+        self.state = self.tracker.state(time.monotonic())
+        self.frame_t: float | None = None      # monotone Empfangszeit des letzten Bildes
+        self.frame_wall: float | None = None   # dieselbe Zeit als Epoch-Sekunden
+        self.last_value_ms: int | None = None
+        self.instance_id = uuid.uuid4().hex     # neu bei jedem Prozessstart
+        self._seq, self._seq_key = 0, None
+        self._seq_lock = threading.Lock()
         self.fps = 0.0
-        self._fps_t, self._fps_n = time.time(), 0
+        self._fps_t, self._fps_n = time.monotonic(), 0
         self.proc_ms = 0.0
         self.source: FFmpegSource | None = None
         self.history: deque = deque(maxlen=12)   # 1 Frame/s für Auto-Ausrichtung
@@ -92,7 +104,10 @@ class Engine:
                 self.tracker.reset()
             self.save()
 
-    def on_frame(self, frame: np.ndarray, t: float):
+    def on_frame(self, frame: np.ndarray, t: float, wall: float | None = None):
+        """t: monotone Empfangszeit, wall: Empfangszeit als Epoch-Sekunden."""
+        if wall is None:
+            wall = time.time()
         t0 = time.perf_counter()
         with self.lock:
             reading = self.decoder.decode(frame) if self.cfg.quad else None
@@ -103,8 +118,11 @@ class Engine:
             self._hist_t = t
         with self.lock:
             self.frame = frame
+            self.frame_t, self.frame_wall = t, wall
             self.reading = reading
             self.state = self.tracker.update(t, text, conf)
+            if self.state.seconds is not None:
+                self.last_value_ms = self.state.seconds * 1000
         self.proc_ms = (time.perf_counter() - t0) * 1000
         self._fps_n += 1
         if t - self._fps_t >= 2:
@@ -112,7 +130,7 @@ class Engine:
             self._fps_t, self._fps_n = t, 0
         if self.csv:
             s = self.state
-            self.csv[1].writerow([f"{t:.3f}", text or "", reading.reason if reading else "",
+            self.csv[1].writerow([f"{wall:.3f}", text or "", reading.reason if reading else "",
                                   f"{reading.contrast:.0f}" if reading else "", f"{conf:.2f}",
                                   s.time or "", int(s.running), s.source])
 
@@ -141,14 +159,82 @@ class Engine:
         return True
 
     def current_state(self) -> dict:
+        now = time.monotonic()
         with self.lock:
-            st = self.tracker.state(time.time())
+            st = self.tracker.state(now)
         d = asdict(st)
+        d["ts"] = round(time.time(), 3)
         d["fps"] = round(self.fps, 1)
         d["proc_ms"] = round(self.proc_ms, 1)
         d["source_connected"] = bool(self.source and self.source.connected)
         d["source_error"] = self.source.last_error if self.source else ""
+        clock = self.clock_v1(now)
+        d["quality"] = clock["quality"]
+        d["last_frame_age_ms"] = clock["source"]["last_frame_age_ms"]
         return d
+
+    def clock_v1(self, now: float | None = None) -> dict:
+        """Uhrzustand nach Vertrag gameclock-vision.clock/1 (docs/API.md).
+
+        Der Wert gehört zum zuletzt empfangenen Bild (observed_at_ms); Alter
+        und Bildfrische werden zum Abfragezeitpunkt bewertet.
+        """
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            cfg = self.cfg
+            frame_t, frame_wall = self.frame_t, self.frame_wall
+            st = None if frame_t is None else self.tracker.state(frame_t)
+            last_value = self.last_value_ms
+        connected = bool(self.source and self.source.connected)
+        frame_age = None if frame_t is None else max(0.0, now - frame_t)
+        board_age = None
+        if st is not None and st.last_board_age_ms is not None:
+            board_age = st.last_board_age_ms / 1000 + frame_age
+        frames_fresh = frame_age is not None and frame_age <= cfg.frame_timeout_ms / 1000
+        if not (connected and frames_fresh) or st.source == "none":
+            quality = "unavailable"
+        elif st.source == "stale" or board_age is None or board_age > cfg.coast_ms / 1000:
+            quality = "stale"
+        elif st.source == "board" and board_age <= REPORTED_MAX_AGE_MS / 1000:
+            quality = "reported"
+        else:
+            quality = "predicted"
+        valid = quality in ("reported", "predicted") and st.seconds is not None
+        value_ms = st.seconds * 1000 if valid else None
+        running = st.running if valid else None
+        latency = cfg.ingest_latency_ms
+        basis = (cfg.ingest_latency_basis or "assumed") if latency is not None else None
+        observed_at_ms = None if frame_wall is None else int(round(frame_wall * 1000))
+        event_time_ms = (observed_at_ms - latency
+                         if observed_at_ms is not None and latency is not None else None)
+        key = (value_ms, running, quality, observed_at_ms)
+        with self._seq_lock:
+            if key != self._seq_key:
+                self._seq, self._seq_key = self._seq + 1, key
+            seq = self._seq
+        return {
+            "schema": CLOCK_SCHEMA,
+            "instance_id": self.instance_id,
+            "seq": seq,
+            "value_ms": value_ms,
+            "display": st.time if valid else None,
+            "direction": "up",   # der Tracker zählt bisher nur aufwärts
+            "running": running,
+            "quality": quality,
+            "age_ms": None if board_age is None else int(board_age * 1000),
+            "resolution_ms": 1000,
+            "origin": "optical",
+            "observed_at_ms": observed_at_ms,
+            "event_time_ms": event_time_ms,
+            "ingest_latency_ms": latency,
+            "ingest_latency_basis": basis,
+            "last_value_ms": last_value,
+            "source": {
+                "connected": connected,
+                "last_frame_age_ms": None if frame_age is None else int(frame_age * 1000),
+                "fps": round(self.fps, 1) if frames_fresh else 0.0,
+            },
+        }
 
 
 def create_app(engine: Engine) -> FastAPI:
@@ -158,13 +244,20 @@ def create_app(engine: Engine) -> FastAPI:
     def index():
         return FileResponse(STATIC / "index.html")
 
+    @app.get("/api/v1/clock")
+    def clock_v1():
+        # Nur lesend und ohne vertrauliche Daten: auch Browser-Grafiken anderer
+        # Herkunft dürfen abfragen.
+        return JSONResponse(engine.clock_v1(), headers={"Cache-Control": "no-store",
+                                                        "Access-Control-Allow-Origin": "*"})
+
     @app.get("/api/state")
     def state():
         return JSONResponse(engine.current_state(), headers={"Cache-Control": "no-store"})
 
     @app.get("/api/time.txt")
     def time_txt():
-        return PlainTextResponse(engine.current_state()["time"] or "--:--",
+        return PlainTextResponse(engine.clock_v1()["display"] or "--:--",
                                  headers={"Cache-Control": "no-store"})
 
     @app.get("/api/config")
@@ -243,7 +336,7 @@ def create_app(engine: Engine) -> FastAPI:
             n = 0
             while True:
                 d = engine.current_state()
-                key = (d["time"], d["running"], d["source"])
+                key = (d["time"], d["running"], d["source"], d["quality"])
                 if key != last or n % 5 == 0:
                     await sock.send_json(d)
                     last = key

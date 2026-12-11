@@ -90,10 +90,13 @@ Die Nachführung sucht im entzerrten Bild höchstens ±24 Pixel horizontal und �
 
 ## API
 
+Für Grafiksysteme und andere Anwendungen ist `GET /api/v1/clock` vorgesehen: Zeit in Millisekunden mit Qualität, Alter, Zeitstempel und Zustand der Videoquelle. Vertrag, Qualitätsregeln und ein Prüfweg ohne Kamera stehen in [docs/API.md](docs/API.md).
+
 | Schnittstelle | Ausgabe |
 |---|---|
+| `GET /api/v1/clock` | Uhrzustand nach Vertrag `gameclock-vision.clock/1` |
 | `GET /api/state` | Gefilterte Uhrzeit, Laufstatus, Qualitätshinweise und Betriebsmetriken als JSON |
-| `GET /api/time.txt` | Nur `MM:SS`, vor der ersten Übernahme `--:--` |
+| `GET /api/time.txt` | Nur `MM:SS`; `--:--`, solange kein gültiger Wert vorliegt (vor der ersten Übernahme, veraltet oder ohne neue Bilder) |
 | `WS /ws` | JSON bei Änderungen von Uhrzeit, Laufstatus oder Herkunft; ansonsten ungefähr alle 0,5 Sekunden |
 | `GET /api/config` | Kalibrierung, effektive Messfelder, Nachführungsversatz und Bildgrößen |
 | `POST /api/config` | Konfigurationsänderungen; `{"reset_clock": true}` setzt den Tracker zurück |
@@ -117,7 +120,9 @@ Beispiel eines Zustands:
   "fps": 10.0,
   "proc_ms": 12.1,
   "source_connected": true,
-  "source_error": ""
+  "source_error": "",
+  "quality": "reported",
+  "last_frame_age_ms": 95
 }
 ```
 
@@ -125,30 +130,29 @@ Beispiel eines Zustands:
 |---|---|
 | `board` | Frische bestätigte Beobachtung, die zum übernommenen Wert passt |
 | `predicted` | Keine aktuelle Bestätigung des Ausgabewerts; je nach Trackerzustand Vorhersage oder Beibehalten des Werts |
-| `stale` | Alter der bestätigten Beobachtung übersteigt `coast_ms` |
+| `stale` | Alter der bestätigten Beobachtung übersteigt `coast_ms`; `time` und `seconds` sind dann `null` |
 | `none` | Noch kein Wert übernommen |
 
-`raw` ist die letzte Einzellesung, `time` der Trackerwert. `confidence` beschreibt die letzte nichtleere Rohlesung und ist keine kalibrierte Wahrscheinlichkeit für die Richtigkeit von `time`. Integrationen sollten neben `time` auch `source` und `last_board_age_ms` berücksichtigen. Die Textschnittstelle enthält diese Qualitätshinweise nicht.
+`raw` ist die letzte Einzellesung, `time` der Trackerwert. `confidence` beschreibt die letzte nichtleere Rohlesung und ist keine kalibrierte Wahrscheinlichkeit für die Richtigkeit von `time`. `quality` und `last_frame_age_ms` entsprechen den Feldern von `/api/v1/clock`. Neue Integrationen sollten `/api/v1/clock` verwenden.
 
 ## Trackerverhalten und aktuelle Grenzen
 
-Standardwerte: 150 ms kurze Bestätigung, 1200 ms Bestätigung eines konstanten abweichenden Werts, 1600 ms Stillstandserkennung und 30 Sekunden bis zur Kennzeichnung als veraltet. Die Werte sind im Browser einstellbar.
+Standardwerte: 150 ms kurze Bestätigung, 1200 ms Bestätigung eines konstanten abweichenden Werts, 1600 ms Stillstandserkennung und 30 Sekunden bis zur Kennzeichnung als veraltet (`coast_ms`; für Boxen empfohlen: 3 Sekunden). Kommen 2 Sekunden lang keine neuen Bilder (`frame_timeout_ms`), gilt die Uhr als nicht verfügbar. Die Trackerwerte sind im Browser einstellbar.
 
 Der Tracker kann anhand passender aufwärtslaufender Folgen auch nach Korrekturen wieder einsteigen. Er berücksichtigt dabei bis zu zwei fehlende Sekunden zwischen bestätigten Werten. Stillstand, Reset und Korrekturen benötigen ausreichend lesbare Bilder.
 
 Bekannte Grenzen des übernommenen Stands:
 
 - Countdown wird nicht als gleichwertiger laufender Uhrmodus unterstützt.
-- Nach Ablauf von `coast_ms` wird die Ausgabe als `stale` markiert, eine laufende Vorhersage aber weiterhin fortgeschrieben.
 - Der Tracker verwendet `confidence` nicht für seine Übernahmeentscheidungen.
 - Vollständig verdeckte Segmente und unpassende Kalibrierung können Lesungen verhindern oder falsche Ziffern erzeugen.
 - Der Code kennt keine sportartspezifischen Regeln für Halbzeiten, Runden, Auszeiten oder Periodenwechsel.
-- Die Zeitstempel des Livebetriebs beziehen sich auf den Empfang der Bilder; Stream- und Overlayverzögerungen müssen bei der Integration berücksichtigt werden.
+- Die Zeitstempel des Livebetriebs beziehen sich auf den Empfang der Bilder. Die Latenz bis dahin lässt sich als `ingest_latency_ms` eintragen; Overlayverzögerungen müssen bei der Integration berücksichtigt werden.
 
 ## Tests und Offline-Auswertung
 
 ```bash
-.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments
+.venv/bin/python -B -m unittest tools.test_alignment tools.test_red_tracking tools.test_segments tools.test_clock_api
 .venv/bin/python -B tools/test_tracker.py
 node tools/test_segment_ui.cjs
 ```
@@ -198,7 +202,7 @@ tafeluhr/source.py        FFmpeg-Quelle und Recorder
 tafeluhr/app.py           Webserver, API und Startparameter
 tafeluhr/static/          Kalibrieroberfläche
 tools/                    Tests, Testvideoerzeugung und Auswertungen
-docs/                     Audit und archivierte Turnierbefunde
+docs/                     API-Vertrag, Audit und archivierte Turnierbefunde
 ```
 
 ## Lizenz

@@ -113,3 +113,10 @@ curl -s http://127.0.0.1:8090/api/v1/clock
 ```
 
 Der Clip zeigt eine aufwärts laufende Uhr von etwa 16:49 bis 18:49 und beginnt dann von vorn. Nach wenigen Sekunden liefert der Endpunkt `quality: reported`. Ein eingefrorener Stream lässt sich nachstellen, indem der FFmpeg-Prozess angehalten wird (`kill -STOP PID`, weiter mit `kill -CONT PID`): Nach `frame_timeout_ms` meldet der Endpunkt `unavailable`.
+
+Für einen Countdown erzeugt `tools/gen_testvideo.py` ein Tablet-Video mit Boxablauf (Runde 3:00, Stopp, 00:00, Pause 1:00, Reset, Runde 2; etwa 4:35 min) und schreibt die passende Kalibrierung mit:
+
+```sh
+.venv/bin/python tools/gen_testvideo.py --out /tmp/boxen.mp4 --scenario boxing --display tablet
+.venv/bin/python -m tafeluhr --source /tmp/boxen.mp4 --loop --config /tmp/boxen_config.json --port 8090
+```

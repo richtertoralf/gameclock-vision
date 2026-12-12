@@ -83,7 +83,7 @@ Latenz.
 | Termin | Fixpunkt |
 |---|---|
 | 11.12. | Schnittstellenentwurf v1 mit der Grafik-Engine abgestimmt (Felder passen, Abruf per Polling). Erledigt; außerdem D1, D2, D3, D6 und Tracker-Fix gemergt (#11 bis #15) |
-| Mo 14.12. | D1 gemergt (erledigt am 11.12.); die Grafik-Engine kann gegen eine echte Instanz und ein Fake-Video testen. Spätester Termin für die Entscheidung über die Uhrquelle und für Tablet-Material |
+| Mo 14.12. | D1 gemergt (erledigt am 11.12.); die Grafik-Engine kann gegen eine echte Instanz und ein Fake-Video testen. Spätester Termin für Tablet-Material; die Uhrquelle ist seit 12.12. entschieden |
 | Di 15.12. | D2, D3 gemergt (erledigt am 11.12.); Abweichungen der Prag-Clips begründet |
 | Mi 16.12. | D4, D5: Tablet-Erkennung mit realem Smartphone-Video geprüft; D7 Bedienanleitung und Go/No-Go-Liste |
 | Do 17.12. | Ende-zu-Ende-Probe mit Grafik-Engine und LiveScore (vorgeschlagen; am 18.12. ist die Grafik-Engine anderweitig gebunden) |
@@ -233,16 +233,16 @@ vorhandene Material:
 - 11.12.2026: LiveScore liefert Runde und Status (`period_info.number`,
   `intermission`), keine Zeit. Für Döbeln gibt es keine direkte Kopplung
   zwischen LiveScore und gameclock-vision.
+- 12.12.2026: In Döbeln wird die Kampfuhr optisch vom Tablet gelesen, als
+  optionale Quelle. Ob die Uhr im Programm erscheint, entscheidet die
+  Go/No-Go-Liste nach der Probe am 17.12. ([`docs/BEDIENUNG.md`](BEDIENUNG.md)).
+  Die Grafik-Engine baut dafür ihren Uhr-Adapter.
 
 ## Offene Fragen
 
 - Welche Timer-App läuft auf den Tablets, zählt sie ab- oder aufwärts,
   welches Format und welche Farben zeigt sie? Gibt es eine direkte
   Schnittstelle? Wofür ist das zweite Tablet?
-- Wird die optische Uhr in Döbeln überhaupt eingesetzt? Die Grafik-Engine
-  baut ihren Uhr-Adapter vor dem 19.12. nur, wenn die Quelle entschieden ist
-  und D1 bis 15.12. steht; sonst nach Döbeln. D1 steht seit 11.12.; offen
-  ist die Entscheidung über die Quelle.
 - Welcher Rechner? Döbeln braucht einen eigenen Rechner mit eigener
   Installation der Grafik-Engine.
 - Auf welchem Rechner läuft MediaMTX in Döbeln, und wer trägt dort den Pfad

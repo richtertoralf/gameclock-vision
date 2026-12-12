@@ -9,7 +9,7 @@ import unittest
 import numpy as np
 
 from tafeluhr.decoder import Config, SegmentDecoder
-from tools.gen_testvideo import TabletScene, boxing_timeline, clock_at, led_config, phase_at
+from tools.gen_testvideo import TabletScene, boxing_timeline, clock_at, display_phase, led_config, phase_at
 
 
 class BoxingTimelineTest(unittest.TestCase):
@@ -62,8 +62,8 @@ class TabletFrameTest(unittest.TestCase):
         frame = self.scene.frame(t, sec, phase, None)
         return SegmentDecoder(self.cfg).decode(frame)
 
-    def test_config_is_valid_luma_m_ss(self):
-        self.assertEqual(self.cfg.color_mode, "luma")
+    def test_config_is_valid_max_m_ss(self):
+        self.assertEqual(self.cfg.color_mode, "max")
         self.assertEqual(self.cfg.time_format, "M:SS")
         self.assertEqual(len(self.cfg.quad), 4)
 
@@ -73,6 +73,29 @@ class TabletFrameTest(unittest.TestCase):
             with self.subTest(sec=sec, phase=phase):
                 r = self.read(sec, phase)
                 self.assertEqual(r.text, text, r.reason)
+
+    def test_red_digits_under_glare_are_read(self):
+        # Spiegelung wandert in 41 s über den Bildschirm; wenige rote Segmente (#18).
+        dark = SegmentDecoder(self.cfg)
+        glare_on_blank = 0.0
+        for t in np.arange(0.0, 41.0, 2.5):
+            for sec in (1, 4, 7, 11):
+                for phase in ("rest", "round_end"):
+                    with self.subTest(t=t, sec=sec, phase=phase):
+                        r = self.read(sec, phase, t)
+                        self.assertEqual(r.text, f"00{sec:02d}", r.reason)
+            frame = self.scene.frame(t, 4, "rest", None)
+            raw = dark.measure(dark.prepare(frame))
+            glare_on_blank = max(glare_on_blank, raw[0:7].max() / np.median(raw[7:14]))
+        # Der Test trifft den Fall aus #18: Die dunkle Stelle wird zeitweise deutlich heller.
+        self.assertGreater(glare_on_blank, 0.25)
+
+    def test_red_last_seconds_of_round(self):
+        self.assertEqual(display_phase("round", 11, 10), "round")
+        self.assertEqual(display_phase("round", 10, 10), "round_end")
+        self.assertEqual(display_phase("round", 0, 10), "round_end")
+        self.assertEqual(display_phase("rest", 5, 10), "rest")
+        self.assertEqual(display_phase("round", 5, 0), "round")
 
     def test_occluded_frame_gives_no_wrong_reading(self):
         frame = self.scene.frame(12.5, 171, "round", (12.0, 14.5))

@@ -21,7 +21,7 @@ Der Python-Paketname und Startbefehl bleiben für diese Version `tafeluhr`.
 
 1. FFmpeg liest eine Videodatei oder einen Stream, etwa über RTSP, SRT oder HTTP.
 2. Ein manuell markiertes Viereck wird perspektivisch auf ein Normbild entzerrt.
-3. Der Decoder misst die 28 Segmente der vier Ziffern. Im Rotmodus unterdrückt er weiße und grüne Bildbereiche; alternativ kann die Helligkeit ausgewertet werden.
+3. Der Decoder misst die 28 Segmente der vier Ziffern. Im Rotmodus unterdrückt er weiße und grüne Bildbereiche; alternativ wertet er die Helligkeit oder den hellsten Farbkanal aus (für farbige Ziffern auf dunklem Bildschirm).
 4. Eine begrenzte Nachführung gleicht kleine Verschiebungen der einzelnen Ziffernfelder aus.
 5. Der Tracker bestätigt Lesungen, filtert einzelne Ausreißer und überbrückt fehlende Beobachtungen.
 6. Browser, API und WebSocket liefern Uhrzeit, Laufstatus und Herkunft des Werts.

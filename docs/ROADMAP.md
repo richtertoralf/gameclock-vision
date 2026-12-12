@@ -39,8 +39,9 @@ jede Abweichung ist in #11 bis #15 begründet. Clip 03 mit
 folgt von 16:52 bis 18:49 einer linear laufenden Uhr, 15 Bilder weichen um
 1 s ab, kein Rückschritt. Ohne Referenzzeiten ist das eine Zeitreihe, keine
 Genauigkeitsmessung. Synthetischer Boxen-Countdown auf einer Tablet-Anzeige
-(Runde 40 s, Pause 20 s, mit Referenzzeiten): 87 % der Bilder exakt;
-Abweichungen über 1 s nur kurz nach einem Reset.
+(Runde 40 s, Pause 20 s, mit Referenzzeiten): 87 % der Bilder exakt im
+Helligkeitsmodus, 94 % im Modus „Hellster Farbkanal“ (#18; Runde 3:00,
+Pause 1:00: 91 % und 98 %); Abweichungen über 1 s nur kurz nach einem Reset.
 
 **Nicht geprüft:** Countdown und `M:SS` an einer echten Anzeige,
 Tablet-Erkennung mit realem Material, Smartphone-Strecke über MediaMTX,
@@ -128,10 +129,13 @@ laufende Uhr weiter, statt auf einen alten Wert zurückzuspringen.
 1. App, Anzeige und Farben klären; Bildschirmaufnahme und reales
    Smartphone-Video der Tablet-Uhr beschaffen. Reale Tablet-Clips aus D6
    gehören hierher.
-2. Vorhandenen Helligkeitsmodus prüfen. Siebensegment-ähnliche Schriften
-   funktionieren damit voraussichtlich ohne neuen Code. Die synthetische
-   Tablet-Anzeige aus D6 wird so gelesen; für die echte App zeigt das erst
-   reales Material.
+2. Vorhandenen Segmentdecoder mit dem Farbmodus „Hellster Farbkanal“
+   prüfen (#18). Siebensegment-ähnliche Schriften funktionieren damit
+   voraussichtlich ohne weiteren Code. Der Modus liest auch rote Ziffern
+   und Farbwechsel, etwa rote Ziffern in den letzten Sekunden. Im
+   Helligkeitsmodus fiel die Lesung dort aus, wenn eine Spiegelung auf der
+   dunklen Zehnerminute lag. Für die echte App zeigt das erst reales
+   Material.
 3. Nur falls nötig: Glyphenmodus im bestehenden Werkzeug
    (`recognizer: glyphs`). Ziffernvorlagen lernt der Bediener im Browser,
    indem er die angezeigte Zeit eingibt; die Erkennung vergleicht je

@@ -19,19 +19,24 @@ from tafeluhr.tracker import ClockTracker, fmt
 QUAD = [[16, 16], [656, 16], [656, 216], [16, 216]]
 
 
-def render(text: str, mode: str = "red", extra_on: tuple[int, ...] = ()) -> np.ndarray:
-    """Normbild mit vier Ziffern; " " = dunkle Stelle. extra_on: zusätzlich leuchtende Segmente."""
+def render(text: str, mode: str = "red", extra_on: tuple[int, ...] = (),
+           lit: tuple[int, int, int] | None = None, glare: tuple[int, ...] = ()) -> np.ndarray:
+    """Normbild mit vier Ziffern; " " = dunkle Stelle. extra_on: zusätzlich leuchtende Segmente.
+
+    lit: Farbe der Ziffern (BGR) für Bildschirme; glare: Segmente, auf denen
+    sich eine Leuchte spiegelt (grau statt dunkel).
+    """
     rects = SegmentDecoder(Config(quad=QUAD)).rects
     if mode == "red":
         img = np.full((232, 672, 3), 15, np.uint8)
-        lit, unlit = (20, 20, 220), (240, 240, 240)   # weiße unbeleuchtete LEDs
+        on, unlit = (20, 20, 220), (240, 240, 240)   # weiße unbeleuchtete LEDs
     else:
         img = np.full((232, 672, 3), 10, np.uint8)    # Bildschirm: helle Ziffern auf Schwarz
-        lit, unlit = (235, 235, 235), (25, 25, 25)
+        on, unlit = lit or (235, 235, 235), (25, 25, 25)
     for i, (x0, y0, x1, y1) in enumerate(rects):
         ch = text[i // 7]
         active = ch != " " and SEG_NAMES[i % 7] in DIGIT_PATTERNS[ch][0]
-        img[y0:y1, x0:x1] = lit if active or i in extra_on else unlit
+        img[y0:y1, x0:x1] = on if active or i in extra_on else (80, 80, 80) if i in glare else unlit
     return img
 
 
@@ -42,7 +47,7 @@ def decoder(time_format="M:SS", mode="red") -> SegmentDecoder:
 
 class TimeFormatTest(unittest.TestCase):
     def test_blank_leading_digit_is_zero_in_m_ss(self):
-        for mode in ("red", "luma"):
+        for mode in ("red", "luma", "max"):
             for shown, expected in ((" 959", "0959"), (" 259", "0259"), (" 000", "0000"),
                                     ("1000", "1000"), ("0959", "0959")):
                 with self.subTest(mode=mode, shown=shown):
@@ -50,7 +55,7 @@ class TimeFormatTest(unittest.TestCase):
                     self.assertEqual(r.text, expected, r.reason)
 
     def test_blank_leading_digit_is_invalid_in_mm_ss(self):
-        for mode in ("red", "luma"):
+        for mode in ("red", "luma", "max"):
             with self.subTest(mode=mode):
                 r = decoder("MM:SS", mode).decode(render(" 959", mode))
                 self.assertIsNone(r.text)
@@ -92,6 +97,21 @@ class TimeFormatTest(unittest.TestCase):
         self.assertEqual(fmt(600, "M:SS"), "10:00")
         self.assertEqual(fmt(59, "M:SS"), "0:59")
         self.assertEqual(fmt(599), "09:59")
+
+    def test_colored_digits_with_glare_on_blank_position(self):
+        # Rote und grüne Ziffern, Spiegelung auf a und f der dunklen Stelle (#18).
+        a, f = SEG_NAMES.index("a"), SEG_NAMES.index("f")
+        for color in ((70, 70, 235), (120, 230, 120), (235, 235, 235)):
+            for shown, expected in ((" 004", "0004"), (" 011", "0011"), (" 000", "0000"), (" 959", "0959")):
+                with self.subTest(color=color, shown=shown):
+                    r = decoder(mode="max").decode(render(shown, "max", lit=color, glare=(a, f)))
+                    self.assertEqual(r.text, expected, r.reason)
+
+    def test_config_color_mode(self):
+        self.assertEqual(Config().color_mode, "red")
+        self.assertEqual(Config.from_dict({"color_mode": "max"}).color_mode, "max")
+        with self.assertRaises(ValueError):
+            Config.from_dict({"color_mode": "rgb"})
 
     def test_config_time_format(self):
         self.assertEqual(Config().time_format, "MM:SS")

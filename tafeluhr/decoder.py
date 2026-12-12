@@ -44,6 +44,7 @@ PATTERN_TABLE: list[tuple[int, str]] = [
 # Sie gilt nur als dunkel, wenn kein Segment leuchtet; sonst keine Lesung.
 BLANK_PATTERN: tuple[int, str] = (0, "0")
 TIME_FORMATS = ("MM:SS", "M:SS")
+COLOR_MODES = ("red", "luma", "max")
 
 NORM_W, NORM_H = 640, 200  # Normbild der entzerrten Uhr (Innenmaß)
 PAD = 16                   # Rand um das Viereck: LED-Leuchten am Rand bleibt erhalten
@@ -65,7 +66,7 @@ class Config:
     thick: float = 0.15       # Messkasten-Dicke als Anteil der Ziffernbreite
     y_top: float = 0.0        # Ziffern-Oberkante im Viereck (Anteil, <0 = darüber)
     y_bot: float = 1.0        # Ziffern-Unterkante im Viereck (Anteil, >1 = darunter)
-    color_mode: str = "red"   # "red" | "luma"
+    color_mode: str = "red"   # "red" | "luma" | "max" (hellster Farbkanal)
     time_format: str = "MM:SS"  # "MM:SS" | "M:SS" (führende Minutenziffer darf dunkel sein)
     min_contrast: float = 20.0  # Mindestabstand an/aus (0..255)
     stable_ms: int = 150      # Übernahme bei +1 s (ca. 2 Frames bei 10 fps)
@@ -100,6 +101,8 @@ class Config:
             raise ValueError("ingest_latency_ms muss eine ganze Zahl von 0 bis 10000 sein oder null")
         if known.get("ingest_latency_basis") not in (None, "measured", "assumed"):
             raise ValueError('ingest_latency_basis muss "measured", "assumed" oder null sein')
+        if known.get("color_mode", "red") not in COLOR_MODES:
+            raise ValueError('color_mode muss "red", "luma" oder "max" sein')
         if known.get("time_format", "MM:SS") not in TIME_FORMATS:
             raise ValueError('time_format muss "MM:SS" oder "M:SS" sein')
         if known.get("direction", "up") not in ("up", "down", "auto"):
@@ -164,7 +167,16 @@ def segment_rects(cfg: Config) -> list[tuple[int, int, int, int]]:
 
 
 def color_score(bgr: np.ndarray, mode: str) -> np.ndarray:
-    """Score-Bild 0..255: hoch = leuchtende rote LED."""
+    """Score-Bild 0..255: hoch = leuchtendes Segment.
+
+    red:  nur gesättigtes Rot (LED-Tafel hinter Netz).
+    luma: gewichtete Helligkeit; rote Ziffern erscheinen deutlich dunkler als
+          weiße oder grüne.
+    max:  hellster Farbkanal; rote, grüne und weiße Ziffern sind gleich hell.
+          Für farbige Ziffern auf dunklem Bildschirm, nicht für farbigen Grund.
+    """
+    if mode == "max":
+        return bgr.max(axis=2)
     b, g, r = [c.astype(np.int16) for c in cv2.split(bgr)]
     if mode == "luma":
         s = (r * 3 + g * 6 + b) // 10

@@ -39,10 +39,15 @@ Schnittstelle und Qualitätsregeln: [`docs/API.md`](API.md).
   springt dann auf den Haltewert zurück.
 - **Richtung muss stimmen.** Ist die Zählrichtung falsch eingestellt, läuft
   die Ausgabe nicht mit und wird nach `coast_ms` ungültig.
-- **Helle Ziffern auf dunklem Grund.** Der Helligkeitsmodus wertet leuchtende
-  Segmente aus. Dunkle Ziffern auf hellem Grund liest die vorhandene
+- **Helle Ziffern auf dunklem Grund.** Der Farbmodus „Hellster Farbkanal“
+  wertet leuchtende Segmente aus; rote, grüne und weiße Ziffern gelten dabei
+  als gleich hell. Dunkle Ziffern auf hellem Grund liest die vorhandene
   Erkennung nicht; dann in der App eine dunkle Darstellung wählen.
   **Offen** bis zum Test mit der echten App (D4, #6).
+- **Spiegelungen.** Spiegelt sich eine Leuchte auf der dunklen Zehnerminute,
+  kann die Lesung ausfallen, besonders bei roten Ziffern im Modus
+  „Helligkeit“ (#18). Es entsteht keine falsche Zeit, die Uhr wird nach
+  `coast_ms` ausgeblendet.
 - **Latenz.** Bis zur Messung (D5, #7) bleibt `ingest_latency_ms` leer;
   `event_time_ms` ist dann `null`.
 - **Aufzeichnung ohne Speicherüberwachung.** `--record` schreibt ohne
@@ -80,7 +85,10 @@ Schnittstelle und Qualitätsregeln: [`docs/API.md`](API.md).
 - Bildschirmsperre und automatische Helligkeit aus, Helligkeit fest und hoch.
 - Benachrichtigungen aus („Nicht stören“), Netzteil angeschlossen.
 - In der Timer-App eine Darstellung mit hellen Ziffern auf dunklem Grund
-  wählen, falls möglich.
+  wählen, falls möglich. Ein Farbwechsel, etwa rote Ziffern in den letzten
+  Sekunden oder in der Pause, ist mit „Hellster Farbkanal“ abgedeckt.
+- Tablet so aufstellen, dass sich keine Hallenleuchte und kein Scheinwerfer
+  auf dem Bildschirm spiegelt; im Bild des Smartphones prüfen.
 - Timer-App, Format und Farben: **offen** (D4, #6).
 
 **Smartphone als Kamera**
@@ -132,7 +140,7 @@ Einstellungen werden sofort in `~/gcv-einsatz/boxen.json` gespeichert.
 
    | Feld | Wert für Boxen |
    |---|---|
-   | Farbmodus | Helligkeit (Tablet); Rot nur für rote LED-Anzeigen |
+   | Farbmodus | Hellster Farbkanal (Tablet mit hellen oder farbigen Ziffern auf dunklem Grund); Helligkeit nur bei weißen Ziffern auf farbigem Grund; Rot nur für rote LED-Anzeigen |
    | Anzeigeformat | M:SS (führende Ziffer darf dunkel sein) |
    | Zählrichtung | Abwärts (Countdown); Automatisch erkennen, falls die App nach 0:00 aufwärts weiterzählt |
    | Max. Vorhersage ohne Lesung (s) | 3 |
@@ -147,10 +155,12 @@ Einstellungen werden sofort in `~/gcv-einsatz/boxen.json` gespeichert.
 4. **„2. Ziffern ausrichten“:** Im Debug-Bild prüfen, ob die Messfelder auf
    den Segmenten liegen. Die erste Ziffernposition muss auf der dunklen
    Fläche links der Minutenziffer liegen; bei Bedarf mit „Ziffer 1 Position“
-   verschieben.
+   verschieben. Diese Fläche muss dunkel bleiben; liegt dort eine
+   Spiegelung, Tablet oder Smartphone leicht drehen.
 5. **Kontrolle:** Uhr starten, stoppen, bis 0:00 laufen lassen und
    zurücksetzen. Die Oberfläche muss jeweils binnen etwa 1,5 s den Wert des
-   Tablets zeigen, mit „Tafel gelesen“ und dem richtigen Laufstatus.
+   Tablets zeigen, mit „Tafel gelesen“ und dem richtigen Laufstatus. Wechselt
+   die App die Farbe (Rundenende, Pause), auch diese Phasen prüfen.
 6. **Sicherung:** Nach erfolgreicher Kontrolle die Konfiguration kopieren:
    ```bash
    cp ~/gcv-einsatz/boxen.json ~/gcv-einsatz/boxen-geprueft.json

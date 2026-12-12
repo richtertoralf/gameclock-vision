@@ -4,7 +4,8 @@ Anzeigen (--display):
   led     LED-Tafel 2,0 x 0,72 m mit 1-cm-LEDs (kursiv), grünes Netz davor
           (bewegt sich im Wind), Kamera aus ~40 m. Format MM:SS.
   tablet  Tablet mit Timer-App: helle Segmentziffern auf dunklem Bildschirm,
-          Format M:SS (führende Stelle unter 10 min dunkel), Farbe je Phase,
+          Format M:SS (führende Stelle unter 10 min dunkel), Farbe je Phase
+          (Runde grün, Pause rot; mit --red-last auch das Rundenende rot),
           Smartphone ~1 m davor, leicht seitlich; Spiegelung, Moiré, Hand vor
           dem Bildschirm, Kamerablitze.
 Abläufe (--scenario):
@@ -19,6 +20,8 @@ Offline-Auswertung).
 
   python3 tools/gen_testvideo.py --out test.mp4 --seconds 180
   python3 tools/gen_testvideo.py --out boxen.mp4 --scenario boxing --display tablet
+  python3 tools/gen_testvideo.py --out boxen-rot.mp4 --scenario boxing --display tablet \
+      --round 40 --rest 20 --red-last 10
 """
 from __future__ import annotations
 
@@ -100,6 +103,13 @@ def phase_at(t: float, timeline) -> str:
         if t >= s[0]:
             seg = s
     return seg[3] if len(seg) > 3 else ""
+
+
+def display_phase(phase: str, sec: int, red_last: int = 0) -> str:
+    """Phase für die Farbe der Anzeige: Rundenende ab red_last Sekunden rot."""
+    if phase == "round" and red_last and sec <= red_last:
+        return "round_end"
+    return phase
 
 
 SEG_MAP = {
@@ -279,8 +289,9 @@ class TabletRenderer:
     XS = [170, 470, 880, 1180]       # linke Kanten der vier Stellen (Bildschirm)
     Y0 = 250
     COLON_X = 800
-    COLORS = {"round": (120, 230, 120), "rest": (70, 70, 235), "": (235, 235, 235)}
-    LABELS = {"round": "RUNDE", "rest": "PAUSE", "": "TIMER"}
+    COLORS = {"round": (120, 230, 120), "round_end": (70, 70, 235), "rest": (70, 70, 235),
+              "": (235, 235, 235)}
+    LABELS = {"round": "RUNDE", "round_end": "RUNDE", "rest": "PAUSE", "": "TIMER"}
     GHOST, SCREEN, FRAME = (26, 26, 26), (10, 10, 10), (38, 38, 42)
 
     def __init__(self):
@@ -420,7 +431,7 @@ class TabletScene:
         return {"quad": [[round(float(x), 1), round(float(y), 1)] for x, y in quad],
                 "digit_w": (tr.DIG_W + 2 * m) / width,
                 "digit_x": [(e + x - m - bx0) / width for x in tr.XS],
-                "color_mode": "luma", "time_format": "M:SS"}
+                "color_mode": "max", "time_format": "M:SS"}
 
 
 def main():
@@ -432,12 +443,16 @@ def main():
     ap.add_argument("--display", choices=("led", "tablet"), default="led")
     ap.add_argument("--round", type=int, default=180, help="Rundenzeit in s (boxing)")
     ap.add_argument("--rest", type=int, default=60, help="Pausenzeit in s (boxing)")
+    ap.add_argument("--red-last", type=int, default=0,
+                    help="Rundenzeit ab diesem Wert (s) rot anzeigen, wie viele Timer-Apps (tablet)")
     ap.add_argument("--seconds", type=float, default=None,
                     help="Länge in s; Vorgabe: football 180, boxing ganzer Ablauf")
     ap.add_argument("--board-px", type=int, default=None,
                     help="Breite der Anzeige im Bild (px); Vorgabe LED 420, Tablet 900")
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
+    if a.red_last and a.display != "tablet":
+        ap.error("--red-last gilt nur für --display tablet")
     base = a.out.rsplit(".", 1)[0]
     gt_path = a.gt or base + "_gt.csv"
     cfg_path = a.config_out or base + "_config.json"
@@ -472,7 +487,7 @@ def main():
                 home = "01" if football and t >= HOME_GOAL_AT else "00"
                 frame = scene.frame(t, f"{home}{mm:02d}{ss:02d}{'02' if football else '00'}", occlusion)
             else:
-                frame = scene.frame(t, sec, phase_at(t, timeline), occlusion)
+                frame = scene.frame(t, sec, display_phase(phase_at(t, timeline), sec, a.red_last), occlusion)
             ff.stdin.write(frame.tobytes())
             wr.writerow([i, f"{t:.3f}", f"{mm:02d}:{ss:02d}", int(running), int(occlusion is not None)])
             if i % (FPS * 20) == 0:

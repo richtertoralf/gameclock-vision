@@ -160,7 +160,7 @@ laufende Uhr weiter, statt auf einen alten Wert zurückzuspringen.
 - Reale Tablet-Clips nach dem Muster von `testdata/` ablegen, sofern sie
   keine personenbezogenen Daten zeigen; weitergeführt unter D4.
 
-**D7 – Bedienanleitung und Go/No-Go**
+**D7 – Bedienanleitung und Go/No-Go** (Entwurf in [`docs/BEDIENUNG.md`](BEDIENUNG.md); Platzhalter für Rechner, MediaMTX und Tablet-App offen)
 - Aufbau, Start, Kalibrierung, Kontrolle, Rückfall (Uhrgrafik aus).
 - Einstellungen für Boxen: `direction: down` (oder `auto`),
   `time_format: M:SS`, `coast_ms: 3000`. Das Messfeld schließt die dunkle
@@ -253,6 +253,10 @@ vorhandene Material:
 - Werden `predicted`-Werte angezeigt? Vorschlag der Grafik-Engine: `reported`
   und `predicted` (höchstens `coast_ms`) anzeigen, bei `stale` und
   `unavailable` keine Zeit. Entscheidung über die Gestaltung der Uhrgrafik.
+  Befund vom 12.12.2026: Bei laufender Uhr ist der Wert nach jedem
+  Sekundenwechsel etwa 0,2 s `predicted`. Wer nur `reported` zeigt, lässt die
+  Uhr jede Sekunde kurz verschwinden; `docs/API.md` sagt deshalb, beide zu
+  zeigen.
 
 ## Anhang: Schnittstelle v1
 

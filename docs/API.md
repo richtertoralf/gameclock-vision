@@ -65,9 +65,11 @@ Die Regeln werden zum Abfragezeitpunkt in dieser Reihenfolge geprüft:
 
 Nach Ablauf von `coast_ms` schreibt gameclock-vision keine Zeit mehr fort. Ein neuer Wert erscheint erst, wenn die Anzeige wieder gelesen und bestätigt wird.
 
+Bei laufender Uhr ist `predicted` auch im Normalbetrieb häufig: Nach jedem Sekundenwechsel zeigt die Ausgabe den neuen Wert schon, bevor die Anzeige ihn bestätigt hat (etwa 0,2 s bei 10 Bildern pro Sekunde). Bei 10 Bildern pro Sekunde sind das 2 von 10 Bildern jeder laufenden Sekunde, auch wenn die Anzeige frei sichtbar ist.
+
 ### Regeln für Abnehmer
 
-- Zeit nur bei `reported` und, falls gewünscht, `predicted` zeigen. Bei `stale` und `unavailable` keine Zeit zeigen, auch nicht `last_value_ms`.
+- Zeit bei `reported` und `predicted` zeigen. Wer nur `reported` zeigt, lässt eine laufende Uhr jede Sekunde kurz verschwinden. Bei `stale` und `unavailable` keine Zeit zeigen, auch nicht `last_value_ms`.
 - Keine eigene Spielzeit aus `value_ms` hochrechnen, die länger als bis zur nächsten Abfrage gilt.
 - `instance_id` und `seq` beachten: Bei neuer `instance_id` den gespeicherten Zustand verwerfen.
 - Unbekannte Felder ignorieren. Neue Felder können ohne neue Schemaversion hinzukommen. Geänderte Bedeutungen oder entfernte Felder bekommen ein neues Schema (`gameclock-vision.clock/2`) unter einem neuen Pfad; `/api/v1/clock` bleibt dann vorerst bestehen.

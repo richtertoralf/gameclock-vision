@@ -76,6 +76,8 @@ Die Weboberfläche ist standardmäßig unter `http://HOST:8090/` erreichbar. Der
 
 Eine Aufnahme benötigt eine zusätzliche Verbindung zur Quelle. Der Recorder besitzt keine automatische Speicherbereinigung oder Speicherplatzüberwachung.
 
+Ablauf für einen Einsatz mit Kalibrierung, Kontrolle, Rückfall und Go/No-Go-Liste: [docs/BEDIENUNG.md](docs/BEDIENUNG.md).
+
 ## Kalibrierung im Browser
 
 1. Kamera stabil ausrichten und die vier Uhrziffern gut sichtbar abbilden. Fokus, Belichtung und Weißabgleich möglichst konstant halten.
